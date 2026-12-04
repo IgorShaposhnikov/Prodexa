@@ -14,7 +14,7 @@ Start the Aspire AppHost from the repository root:
 dotnet run --project src/Prodexa.AppHost/Prodexa.AppHost.csproj
 ```
 
-Aspire starts PostgreSQL 17 and the modular Prodexa API at `http://localhost:5080`. The development AppHost enables EF Core migrations on startup; running the API independently does not automatically migrate the database. A persistent Docker volume keeps local data between runs.
+Aspire starts PostgreSQL 17 with Apache AGE 1.7.0 and the modular Prodexa API at `http://localhost:5080`. The development AppHost enables EF Core migrations on startup; running the API independently does not automatically migrate the database. A dedicated persistent Docker volume (`prodexa-postgres-age`) keeps local data between runs. The previous relational-only volume is left untouched.
 
 Open [http://localhost:5080/](http://localhost:5080/) for the CSV mapping workspace. Select a local CSV, choose a target model, configure or load a profile, preview the sample, save the profile and import the file. The browser reads the first 20 rows locally; the full file is sent only when Import CSV is selected. Swagger remains available at [http://localhost:5080/swagger](http://localhost:5080/swagger).
 
@@ -48,10 +48,10 @@ dotnet build src/Prodexa.slnx --configuration Release
 dotnet test src/tests/Prodexa.Tests/Prodexa.Tests.csproj
 ```
 
-Integration tests require `PRODEXA_TEST_CONNECTION_STRING` pointing to a dedicated PostgreSQL database. GitHub Actions supplies PostgreSQL automatically.
+Integration tests require `PRODEXA_TEST_CONNECTION_STRING` pointing to a dedicated PostgreSQL 17 database with Apache AGE installed. GitHub Actions supplies it automatically. See [graph storage setup](docs/graph-storage.md) for the local verification commands.
 
 See [import formats](docs/importing.md) for the supported JSON and CSV schemas, and [configurable CSV mapping](docs/csv-mapping.md) to discover target fields, save source-specific mapping profiles, preview conversions and import arbitrary CSV columns using Swagger UI.
 
 The equipment report exposes total, planned and unplanned downtime separately. Each duration is the union of the relevant intervals clipped to the reporting window. Planned and unplanned durations can overlap, so their sum may exceed total downtime. Availability is the fraction of the full reporting window not covered by any recorded downtime; it is not an OEE metric or a measure of scheduled production time.
 
-Apache AGE remains a proposed extension; the current implementation uses relational PostgreSQL storage.
+Apache AGE initialization is implemented on the graph-enabled branch; the generic object model and graph-backed business operations remain to be implemented. The existing manufacturing scenarios continue to use relational PostgreSQL storage.
