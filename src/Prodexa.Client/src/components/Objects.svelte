@@ -162,8 +162,8 @@
     <div><p class="eyebrow">TRACEABILITY</p><h1>Objects &amp; graph</h1><p>Explore canonical objects, their relationships and recorded measurements.</p></div>
     <button class="secondary" onclick={refresh}>Refresh catalog</button>
 </div>
-<div class="grid items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
-    <aside class="panel">
+<div class="workspace-split">
+    <aside class="workspace-sidebar">
         <h2 class="font-semibold">Object catalog</h2>
         <form class="mt-4 grid gap-3" onsubmit={event => { event.preventDefault(); list(0); }}>
             <label class="label">Identifier or name<input class="field" type="search" bind:value={search} placeholder="Search objects"></label>
@@ -171,9 +171,9 @@
             <button class="primary" disabled={catalogBusy}>Search</button>
         </form>
         {#if catalogError}<p class="error mt-3" role="alert">{catalogError}</p>{/if}
-        <div class="mt-4 grid max-h-[520px] gap-1 overflow-auto" aria-busy={catalogBusy}>
+        <div class="mt-3 grid max-h-[50vh] gap-1 overflow-auto" aria-busy={catalogBusy}>
             {#each rows as item (item.id)}
-                <button class="rounded-md border border-line p-3 text-left text-sm hover:bg-slate-50 aria-current:bg-teal-50 aria-current:border-brand" aria-current={selectedId === item.id ? "true" : undefined} onclick={() => select(item.id)}>
+                <button class="resource-item" aria-current={selectedId === item.id ? "true" : undefined} onclick={() => select(item.id)}>
                     <strong class="block break-all">{item.name}</strong><span class="block break-all text-xs text-muted">{item.id}</span>
                 </button>
             {:else}<p class="text-sm text-muted">{catalogBusy ? "Loading…" : "No objects match. Import production objects first."}</p>{/each}
@@ -187,14 +187,14 @@
             {#if aliasError}<p class="error" role="alert">{aliasError}</p>{/if}
         </form>
     </aside>
-    <div class="min-w-0">
+    <div class="workspace-content">
         {#if detailError}<p class="error" role="alert">{detailError}</p>
         {:else if !selected}
             <section class="panel"><h2 class="font-semibold">{selectedId ? "Loading object…" : "Select a production object"}</h2><p class="mt-2 text-sm text-muted">Choose a record from the catalog or find it by external identity.</p></section>
         {:else}
             <section class="panel">
                 <p class="text-xs font-semibold uppercase tracking-wide text-brand">{types.find(item => item.id === selected.typeId)?.name || selected.typeId}</p>
-                <h2 class="mt-1 break-all text-2xl font-bold">{selected.name}</h2><p class="mt-1 break-all font-mono text-xs text-muted">{selected.id}</p>
+                <h2 class="mt-1 break-all text-lg font-semibold">{selected.name}</h2><p class="mt-1 break-all font-mono text-xs text-muted">{selected.id}</p>
                 {#if selected.equipmentId}<p class="mt-2 text-sm">Equipment: {selected.equipmentId}</p>{/if}
                 {#if selected.materialLotId}<p class="mt-2 text-sm">Material lot: {selected.materialLotId}</p>{/if}
                 <Tabs.Root value={tab} onValueChange={changeTab} class="mt-5">
@@ -215,7 +215,7 @@
                         </form>
                         {#if graph}
                             <p class="mb-3 text-sm font-medium">{graph.objects.length} objects · {graph.relations.length} relationships <span class="text-muted">· Apache AGE</span></p>
-                            {#if graph.truncated}<p class="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">Edge limit reached. The neighborhood is incomplete.</p>{/if}
+                            {#if graph.truncated}<p class="mb-3 notice">Edge limit reached. The neighborhood is incomplete.</p>{/if}
                             <Graph {graph} {relationTypes} onselect={select}/>
                         {/if}
                     </Tabs.Content>

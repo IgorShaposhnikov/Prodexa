@@ -3,6 +3,7 @@
     import { readCsvSample } from "../lib/csv-sample.mjs";
     import { buildMapping, fieldState, signature, supportsReference } from "../lib/mapping.mjs";
     import DataTable from "./DataTable.svelte";
+    import { matchesPiade, piadeEquipment, piadeDowntime } from "../lib/piade.mjs";
 
     const blankProfile = () => ({ id: "", name: "", sourceSystem: "", target: "", sourceRevision: "1", sourceRecordIdColumn: "" });
     let targets = $state([]);
@@ -60,17 +61,35 @@
         imported = null;
     }
 
-    function loadProfile(item) {
+    function loadProfile(item, registered = true) {
         profile = { ...blankProfile(), ...(item ? {
             id: item.id, name: item.name, sourceSystem: item.sourceSystem, target: item.target,
             sourceRevision: item.sourceRevision || "1", sourceRecordIdColumn: item.sourceRecordIdColumn || ""
         } : {}) };
-        selectedProfile = item?.id || "";
+        selectedProfile = registered ? item?.id || "" : "";
         const targetFields = targets.find(target => target.target === profile.target)?.fields || [];
         bindings = Object.fromEntries(targetFields.map(field => [field.name, fieldState(field, item?.fields?.[field.name])]));
         filters = Object.entries(item?.filters || {}).map(([column, values]) => ({ column, values: values.join("\n") }));
-        saved = item ? { id: item.id, signature: signature(buildMapping(profile, targetFields, bindings, filters, columns, !!file)) } : null;
+        saved = item && registered ? { id: item.id, signature: signature(buildMapping(profile, targetFields, bindings, filters, columns, !!file)) } : null;
         resetResults();
+    }
+
+    function loadPreset(preset) {
+        const existing = profiles.find(item => item.id === preset.id);
+        loadProfile(preset, false);
+
+        if (existing) {
+            const expected = signature(buildMapping(profile, targets.find(item => item.target === preset.target)?.fields || [], bindings, filters, columns, !!file));
+            loadProfile(existing);
+
+            if (saved.signature !== expected) {
+                loadProfile(preset, false);
+                notify("A different saved profile has this ID. Load the existing profile or choose a new ID before saving.", true);
+                return;
+            }
+        }
+
+        notify(existing ? "Saved PIADE profile loaded." : "PIADE mapping prepared. Preview and save it before importing.");
     }
 
     function changeTarget(event) {
@@ -177,14 +196,22 @@
     <div><p class="eyebrow">DATA INTEGRATION</p><h1>CSV import</h1><p>Connect a source file to your manufacturing data model.</p></div>
     <span class:error={!targets.length && status === "API unavailable"} class="status" role="status">{status}</span>
 </div>
-<fieldset disabled={busy}>
-    <section class="panel">
+<div class="workspace-split import-workspace">
+    <aside class="workspace-sidebar"><p class="sidebar-label">IMPORT WORKSPACE</p><nav aria-label="Import steps"><a href="#source-file"><span class="step-mini">01</span> Source file</a><a href="#mapping-profile"><span class="step-mini">02</span> Mapping profile</a><a href="#validate-import"><span class="step-mini">03</span> Validate and import</a></nav><div class="sidebar-divider"></div><p class="sidebar-label">CURRENT FILE</p><p class="sidebar-file">{fileName || "No file selected"}</p>{#if file}<p class="muted">{columns.length} columns · {rows.length} preview rows</p>{/if}<p class="sidebar-label mt-5">PROFILE</p><p class="sidebar-file">{profile.id || "New profile"}</p></aside>
+    <fieldset disabled={busy} class="workspace-content">
+    <section class="panel" id="source-file">
         <div class="section-heading"><span class="step">01</span><div><h2>Source file</h2><p>Read columns and sample rows in your browser. The file stays local until import.</p></div></div>
         <label class="dropzone" for="file"><strong>{fileName || "Choose a CSV file"}</strong><span>{fileInfo}</span><input type="file" id="file" accept=".csv,text/csv" onchange={chooseFile}></label>
         {#if file}<div id="source-summary" class="muted">{columns.length} columns · {rows.length} sample rows · not uploaded</div><DataTable {columns} {rows}/>{/if}
     </section>
-    <section class="panel">
+    <section class="panel" id="mapping-profile">
         <div class="section-heading"><span class="step">02</span><div><h2>Mapping profile</h2><p>Choose a saved profile or configure a new one. Each profile maps one target model.</p></div></div>
+        {#if file && matchesPiade(columns)}
+            <div class="notice preset-box">
+                <div><strong>PIADE-compatible CSV</strong><p>Import equipment first, then downtime using the same file. Keep the original dataset ID for a replay.</p></div>
+                <div class="flex flex-wrap gap-2"><button type="button" class="secondary" disabled={!targets.length} onclick={() => loadPreset(piadeEquipment)}>1. Equipment</button><button type="button" class="secondary" disabled={!targets.length} onclick={() => loadPreset(piadeDowntime)}>2. Downtime</button></div>
+            </div>
+        {/if}
         <div class="profile-toolbar">
             <label>Saved profiles<select id="profiles" value={selectedProfile} onchange={event => { loadProfile(profiles.find(item => item.id === event.currentTarget.value)); notify(saved ? "Saved profile loaded. To change it, use a new profile ID." : "New profile."); }}><option value="">New profile</option>{#each profiles as item (item.id)}<option value={item.id}>{item.name} · {item.target}</option>{/each}</select></label>
             <button class="secondary" type="button" onclick={() => { loadProfile(null); notify("New profile."); }}>New profile</button>
@@ -234,7 +261,7 @@
         {/each}
         <details><summary>Mapping JSON</summary><pre>{JSON.stringify(mapping, null, 2)}</pre></details>
     </section>
-    <section class="panel">
+    <section class="panel" id="validate-import">
         <div class="section-heading"><span class="step">03</span><div><h2>Validate and import</h2><p>Preview uses up to 20 client-parsed rows. Import sends the full CSV to the API.</p></div></div>
         <label class="dataset">Dataset ID<input id="dataset" maxlength="100" bind:value={datasetId} placeholder="piade-2020-2021"><small>Keep the same ID and row order when replaying the same dataset.</small></label>
         <div class="actions"><button id="preview" class="secondary" disabled={!file || !rows.length || !targets.length} onclick={previewMapping}>Preview mapping</button><button id="save" class="secondary" disabled={!targets.length || unchanged} onclick={saveProfile}>Save profile</button><button id="import" class="primary" disabled={!file || !unchanged} onclick={importFile}>Import CSV</button></div>
@@ -251,4 +278,5 @@
         {/if}
         <p class="footnote">Each import batch commits independently. Correct errors and replay the same dataset to skip unchanged records.</p>
     </section>
-</fieldset>
+    </fieldset>
+</div>

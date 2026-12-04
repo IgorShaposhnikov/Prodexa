@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Prodexa.Core.Objects;
 using Prodexa.Persistence;
+using Prodexa.Objects.Models;
 
 namespace Prodexa.Objects.Services;
 
@@ -9,6 +10,27 @@ namespace Prodexa.Objects.Services;
 /// </summary>
 public sealed class ObjectQueryService(ProdexaDbContext context)
 {
+    /// <summary>
+    /// Counts stored records, including legacy manufacturing data that is not projected into AGE.
+    /// </summary>
+    public async Task<StorageOverview> GetOverviewAsync(CancellationToken cancellationToken)
+    {
+        var sources = await context.SourceRecords.GroupBy(item => item.SourceSystem)
+            .Select(group => new StorageSource(group.Key, group.LongCount(), group.Max(item => item.ReceivedAt)))
+            .OrderBy(item => item.SourceSystem).ToListAsync(cancellationToken);
+
+        return new StorageOverview(
+            await context.ProductionObjects.LongCountAsync(cancellationToken),
+            await context.ObjectRelations.LongCountAsync(cancellationToken),
+            await context.ObjectParameters.LongCountAsync(cancellationToken),
+            await context.Equipment.LongCountAsync(cancellationToken),
+            await context.Downtimes.LongCountAsync(cancellationToken),
+            await context.PlanTasks.LongCountAsync(cancellationToken),
+            sources.Sum(item => item.Count),
+            await context.CsvMappingProfiles.LongCountAsync(cancellationToken),
+            sources);
+    }
+
     /// <summary>
     /// Lists registered object types in stable identifier order.
     /// </summary>

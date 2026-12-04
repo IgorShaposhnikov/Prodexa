@@ -15,6 +15,15 @@ namespace Prodexa.Objects.Controllers;
 public sealed class ObjectsController(ObjectQueryService objects, ObjectGraphService graph) : ControllerBase
 {
     /// <summary>
+    /// Returns actual warehouse counts and provenance-source summaries.
+    /// </summary>
+    [HttpGet("storage-overview")]
+    public async Task<ActionResult<StorageOverview>> GetOverview(CancellationToken cancellationToken)
+    {
+        return Ok(await objects.GetOverviewAsync(cancellationToken));
+    }
+
+    /// <summary>
     /// Lists registered object types.
     /// </summary>
     [HttpGet("object-types")]

@@ -4,13 +4,13 @@
     let drawing = $derived(layout(graph));
 </script>
 
-<div class="max-h-[520px] overflow-auto rounded-lg border border-line bg-slate-50" tabindex="0" role="region" aria-label="Scrollable production graph">
+<div class="graph-surface max-h-[520px] overflow-auto rounded-md border border-line" role="region" aria-label="Scrollable production graph">
     <svg width={drawing.width} height={drawing.height} class="mx-auto block min-w-full" viewBox={"0 0 " + drawing.width + " " + drawing.height} aria-label="Production relationships" role="group">
         <defs>
-            <marker id="graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#718b9b"/></marker>
+            <marker id="graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--graph-edge)"/></marker>
         </defs>
         {#each drawing.edges as edge (edge.id)}
-            <path d={edge.path} fill="none" stroke="#718b9b" stroke-width="1.5" marker-end="url(#graph-arrow)">
+            <path d={edge.path} fill="none" stroke="var(--graph-edge)" stroke-width="1.5" marker-end="url(#graph-arrow)">
                 <title>{relationTypes[edge.relationTypeId] || edge.relationTypeId}: {edge.fromObjectId} → {edge.toObjectId}</title>
             </path>
         {/each}
@@ -21,9 +21,9 @@
                     onselect(item.id);
                 }
             }} class="cursor-pointer">
-                <rect x="-82" y="-28" width="164" height="56" rx="8" fill={item.id === graph.rootId ? "#e0f1ec" : "white"} stroke={item.id === graph.rootId ? "#176b64" : "#9fb4c2"} stroke-width={item.id === graph.rootId ? 2 : 1.3}/>
-                <text text-anchor="middle" y="-5" font-size="12" font-weight="600" fill="#182632">{item.name.length > 24 ? item.name.slice(0, 23) + "…" : item.name}</text>
-                <text text-anchor="middle" y="13" font-size="10" fill="#637484">{item.id.length > 26 ? item.id.slice(0, 25) + "…" : item.id}</text>
+                <rect x="-82" y="-28" width="164" height="56" rx="8" fill={item.id === graph.rootId ? "var(--selected)" : "var(--surface)"} stroke={item.id === graph.rootId ? "var(--accent)" : "var(--line)"} stroke-width={item.id === graph.rootId ? 2 : 1.3}/>
+                <text text-anchor="middle" y="-5" font-size="12" font-weight="600" fill="var(--ink)">{item.name.length > 24 ? item.name.slice(0, 23) + "…" : item.name}</text>
+                <text text-anchor="middle" y="13" font-size="10" fill="var(--muted)">{item.id.length > 26 ? item.id.slice(0, 25) + "…" : item.id}</text>
                 <title>{item.name} · {item.id}</title>
             </g>
         {/each}

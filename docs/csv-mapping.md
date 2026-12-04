@@ -6,6 +6,12 @@ Prodexa can map columns from an arbitrary CSV into a supported manufacturing mod
 
 After starting the AppHost, open `http://localhost:5081/`. The built-in workspace uses the same API documented below. It reads a bounded CSV prefix in the browser, loads available target fields and saved profiles, builds a mapping interactively, previews conversions on the server and imports only after the user selects Import CSV. Existing saved profiles are immutable: use a new profile ID for changes. Node.js and npm are prerequisites; Aspire starts the Svelte workspace automatically. The sample reader supports comma-separated files with quoted fields; preview is limited to the first 20 complete records from the first MiB. Full imports retain the existing 75 MB limit and batch semantics.
 
+## PIADE file from the intermediate defense
+
+Open Data import and select the original raw_data.csv (or a renamed copy). When the required columns are present, the editor offers two editable presets. Choose Equipment, preview, save and import; then choose Downtime, preview, save and import the same file. The downtime preset uses piade-downtime-v2, ISO 8601 offset timestamps, fractional Unix seconds and a filter for both downtime categories. Use the same dataset ID and mapping profile as the original import when replaying existing data. Do not change a saved profile or dataset ID merely to bypass a conflict. No upload occurs until Import CSV is selected.
+
+The original file inspected during development contains 429394 records and 49342406 bytes. It is not committed to the repository. Browser CI uses a small representative excerpt of its actual rows to check both import stages. Full-file import performance is not established by that test.
+
 ## Browser and API workflow
 
 Start the development AppHost with `dotnet run --project src/Prodexa.AppHost`, then open **http://localhost:5080/swagger** to test the HTTP endpoints.
