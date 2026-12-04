@@ -157,8 +157,11 @@ test("column mapper keeps duplicate assignments aligned and supports searchable 
     const mapping = page.getByRole("region",{name:"Column mapping"});
     const row = name => mapping.locator(".column-map-row").filter({has:page.getByText(name,{exact:true})});
     async function assign(scope,entity,field) {
+        await scope.getByRole("combobox").first().click();
+        await expect(page.getByRole("listbox")).toBeVisible();
         await scope.getByRole("combobox").first().fill(entity);
         await page.getByRole("option",{name:entity,exact:true}).click();
+        await scope.getByRole("combobox").nth(1).click();
         await scope.getByRole("combobox").nth(1).fill(field);
         await page.getByRole("option",{name:new RegExp("^"+field+"( \\*)?$")}).click();
     }
@@ -187,9 +190,15 @@ test("column mapper keeps duplicate assignments aligned and supports searchable 
     await downtime.getByRole("button",{name:"Open Downtime allowed values"}).click();
     await page.getByRole("option",{name:"scheduled_downtime",exact:true}).click();
     await expect(downtime.getByRole("button",{name:"Remove downtime",exact:true})).toBeVisible();
+    await expect(downtime.getByRole("button",{name:"Remove scheduled_downtime",exact:true})).toBeVisible();
+    await expect(downtime.getByText("Blank CSV value",{exact:true})).toHaveCount(0);
     const fieldX = async scope => (await scope.getByRole("combobox").nth(1).boundingBox()).x;
     expect(Math.abs(await fieldX(row("machine").first()) - await fieldX(row("alarm")))).toBeLessThan(1);
     await mapping.getByRole("button",{name:"Add to import plan"}).click();
+    await expect(page.locator(".plan-row")).toHaveCount(2);
+    await expect(row("machine").nth(1).getByRole("combobox").nth(1)).toHaveValue("equipmentId *");
+    await expect(downtime.getByRole("button",{name:"Remove scheduled_downtime",exact:true})).toBeVisible();
+    await mapping.getByRole("button",{name:"Update import plan"}).click();
     await expect(page.locator(".plan-row")).toHaveCount(2);
     await page.getByRole("button",{name:"Validate all"}).click();
     await expect(page.getByText("All selected mappings validated against the sample. No records saved.")).toBeVisible();

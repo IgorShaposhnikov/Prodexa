@@ -13,6 +13,9 @@
     let assignments = $state(untrack(() => columns.map(column => assignment(column))));
     let groups = $state({});
     let error = $state("");
+    let applied = $state([]);
+    let appliedSource = $state("");
+    let appliedHere = $derived(appliedSource === sourceId ? applied : []);
     let activeTargets = $derived([...new Set(assignments.filter(item => item.target).map(item => item.target))]);
     let targetOptions = $derived([{ value:"",label:"Not mapped" }, ...targets.map(item => ({value:item.target,label:item.target}))]);
     const formats = [{value:"iso8601",label:"Date with UTC offset"},{value:"utc_naive",label:"Date without offset (UTC)"},{value:"unix_seconds",label:"Unix seconds"},{value:"unix_milliseconds",label:"Unix milliseconds"}];
@@ -78,9 +81,10 @@
         try {
             const settings = Object.fromEntries(activeTargets.map(target => [target, { ...groups[target], id:groups[target].id.trim() || suggestedId(target) }]));
             const result = compileColumns(assignments,settings,targets,columns,sourceId);
-            onaccept(result);
-            assignments = columns.map(column => assignment(column));
-            groups = {};
+            onaccept(result, appliedHere);
+            for (const item of result) groups[item.target].id = item.id;
+            applied = result.map(item => item.id);
+            appliedSource = sourceId;
             error = "";
         } catch (reason) { error = reason.message; }
     }
@@ -124,15 +128,15 @@
                     <label>Source revision<input bind:value={group.sourceRevision} maxlength="100" {disabled}></label>
                     <label>Source record ID column<Select label={target+" source record ID column"} bind:value={group.sourceRecordIdColumn} options={[{value:"",label:"Generated from dataset and row"},...columns.map(value=>({value,label:value}))]} {disabled}/></label>
                 </div>
-                <div class="subheading"><div><h3>Row filters</h3><p>Only matching rows produce this entity.</p></div><button class="secondary" onclick={() => group.filters.push({column:"",values:""})} {disabled}>Add filter</button></div>
-                {#each group.filters as filter,index}
-                    <div class="filter-row"><label>CSV column<Select label={target+" filter "+(index+1)+" column"} bind:value={filter.column} onchange={() => { filter.values = ""; filter.originalValues = []; filter.initialText = ""; }} options={[{value:"",label:"Choose column"},...columns.map(value=>({value,label:value}))]} {disabled}/></label><label>Allowed values<CsvValueSelect value={filter.originalValues ?? (filter.values ? filter.values.split(/\r?\n/) : [])} {rows} {catalog} column={filter.column} label={target+" allowed values"} multiple disabled={disabled || !filter.column} onvalueschange={values => { filter.originalValues = values; filter.initialText = values.join("\n"); filter.values = filter.initialText; }}/></label><button class="danger" onclick={() => group.filters.splice(index,1)} {disabled}>Remove</button></div>
+                <div class="subheading"><div><h3>Row filters</h3><p>Choose all allowed values in one filter per column. Only matching rows produce this entity.</p></div><button class="secondary" onclick={() => group.filters.push({column:"",values:""})} {disabled}>Add filter</button></div>
+                {#each group.filters as filter,index (filter)}
+                    <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_5rem] items-start gap-2.5 mb-2 max-[820px]:grid-cols-1"><label>CSV column<Select label={target+" filter "+(index+1)+" column"} bind:value={filter.column} onchange={() => { filter.values = ""; filter.originalValues = []; filter.initialText = ""; }} options={[{value:"",label:"Choose column"},...columns.map(value=>({value,label:value,disabled:group.filters.some(other=>other !== filter && other.column === value)}))]} {disabled}/></label><label>Allowed values<CsvValueSelect value={filter.originalValues ?? (filter.values ? filter.values.split(/\r?\n/) : [])} {rows} {catalog} column={filter.column} label={target+" allowed values"} multiple disabled={disabled || !filter.column} onvalueschange={values => { filter.originalValues = values; filter.initialText = values.join("\n"); filter.values = filter.initialText; }}/></label><button class="danger mt-[1.25rem] h-8" onclick={() => group.filters.splice(index,1)} {disabled}>Remove</button></div>
                 {/each}
             </details>
         {/if}
     {/each}
     {#if error}<p class="error mt-3" role="alert">{error}</p>{/if}
     {#if !sourceId}<p class="notice mt-3">Source required: register or select a data source above before adding mappings to the import plan.</p>{/if}
-    <div class="actions"><button class="primary" onclick={accept} disabled={disabled || !sourceId || !activeTargets.length}>Add to import plan</button></div>
-    <p class="footnote">Checks required fields and duplicate destinations. Use Validate all to verify conversions against the CSV sample before importing.</p>
+    <div class="actions"><button class="primary" onclick={accept} disabled={disabled || !sourceId || !activeTargets.length}>{appliedHere.length ? "Update import plan" : "Add to import plan"}</button></div>
+    <p class="footnote">Assignments remain editable after adding them to the plan. Use Validate all to verify conversions against the CSV sample before importing.</p>
 </section>

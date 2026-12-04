@@ -1,5 +1,5 @@
 <script>
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import { readResponse } from "../lib/api.js";
     import { readCsvSample } from "../lib/csv-sample.mjs";
     import { normalizeMapping, readSourcePackage, signature, parseMappingJson } from "../lib/mapping.mjs";
@@ -124,14 +124,20 @@
         notify("Mapping added to the import plan. It is not saved yet.");
     }
 
-    function acceptColumns(items) {
+    function acceptColumns(items, previousIds = []) {
         for (const item of items) {
-            if ([...profiles,...drafts].some(profile => profile.id === item.id)) throw new Error("Profile ID '" + item.id + "' is already in use. Choose a different ID.");
+            const saved = profiles.find(profile => profile.id === item.id);
+            if (saved) throw new Error("Profile ID '" + item.id + "' is already saved. Choose a different ID to change its rules.");
+            if (drafts.some(profile => profile.id === item.id && !previousIds.includes(profile.id))) {
+                throw new Error("Profile ID '" + item.id + "' is already in use. Choose a different ID.");
+            }
         }
-        drafts = [...drafts,...items];
-        queue = [...queue,...items.map(item => item.id)];
+        const replaced = previousIds.filter(id => drafts.some(profile => profile.id === id && profile.sourceSystem === sourceId));
+        drafts = [...drafts.filter(profile => !replaced.includes(profile.id)), ...items];
+        queue = [...queue.filter(id => !replaced.includes(id)), ...items.map(item => item.id)];
         validation = []; results = [];
         notify(items.length + " mapping(s) added. Check the execution order and choose Validate all.");
+        tick().then(() => document.getElementById("import-plan")?.scrollIntoView({block:"start"}));
     }
 
     function removeDraft(id) {
@@ -399,11 +405,11 @@
             </fieldset>
             <section class="panel">
                 <div class="section-heading"><span class="step">02</span><div><h2>Data source</h2><p>Identify the system that provided this file. The file stays selected when you change the source.</p></div></div>
-                <div class="flex flex-wrap items-end gap-2">
+                <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2 max-[820px]:grid-cols-1">
                     {#if sources.length}
-                    <label class="min-w-52 flex-1">Source<Select label="Data source" bind:value={() => sourceId, selectSource} options={[{value:"",label:"Choose a source"},...sources.map(item=>({value:item.id,label:item.name}))]} disabled={busy}/></label>
+                    <label class="min-w-0">Source<Select label="Data source" bind:value={() => sourceId, selectSource} options={[{value:"",label:"Choose a source"},...sources.map(item=>({value:item.id,label:item.name}))]} disabled={busy}/></label>
                     {:else}
-                        <p class="muted flex-1">No sources registered yet. Create the first source or load a mapping JSON containing its source ID.</p>
+                        <p class="muted min-w-0">No sources registered yet. Create the first source or load a mapping JSON containing its source ID.</p>
                     {/if}
                     <button class="secondary" disabled={busy} onclick={() => { addingSource = true; packageOpen = false; }}>+ Add source</button>
                     <button class="secondary" disabled={busy || !targets.length} onclick={() => { packageOpen = true; addingSource = false; }}>Load profiles from JSON</button>
@@ -416,10 +422,12 @@
         {#if packageOpen}
             <section class="panel"><h2>Load mapping JSON</h2><p>Paste a mapping, an array of mappings, or a source package. The source namespace in JSON is used explicitly; no origin is inferred from CSV.</p><div class="actions"><button class="secondary" disabled={busy} onclick={() => jsonFile.click()}>Choose JSON file</button><a class="link self-center" href="/examples/piade-source.json" download>Download example package</a><input class="sr-only" type="file" accept=".json,application/json" aria-label="Choose mapping JSON file" bind:this={jsonFile} onchange={chooseJson}></div><label class="mt-3">Mapping or package JSON<textarea id="package-json" class="json-editor" rows="12" spellcheck="false" bind:value={packageText} disabled={busy}></textarea></label><div class="actions"><button class="primary" disabled={busy || !packageText.trim()} onclick={loadPackage}>Load profiles</button><button class="secondary" disabled={busy} onclick={() => packageOpen=false}>Cancel</button></div></section>
         {/if}
-        {#if file && view === "import" && !editorOpen}
+        {#if file}
+            <div hidden={view !== "import" || editorOpen}>
             {#key file}
                 <ColumnMapping {columns} {rows} {catalog} {targets} {sourceId} profiles={[...profiles,...drafts]} onaccept={acceptColumns} disabled={busy}/>
             {/key}
+            </div>
         {/if}
         {#if !selectedSource}
             <p class="muted px-2">Select or register a source to add the mappings to the import plan.</p>
@@ -435,7 +443,7 @@
                         <tr><td><input type="checkbox" aria-label={"Use " + item.name} checked={queue.includes(item.id)} onchange={event => toggle(item.id,event.currentTarget.checked)}></td><td>{item.name}<small class="block">{item.id}</small></td><td>{item.target}</td><td>{saved?"Saved":"Draft"}</td><td><div class="flex gap-2"><button class="link" onclick={() => openEditor(item,saved)}>{saved?"Copy / edit":"Edit"}</button><button class="link" onclick={() => exportMapping(item)}>Export JSON</button>{#if !saved}<button class="link" onclick={() => saveDraft(item)}>Save</button><button class="link" onclick={() => removeDraft(item.id)}>Remove</button>{/if}</div></td></tr>
                     {:else}<tr><td colspan="5" class="muted">No profiles for this source. Create one or load JSON.</td></tr>{/each}</tbody></table></div>
                 </section>
-                <section class="panel"><div class="section-heading"><span class="step">04</span><div><h2>Import plan</h2><p>Mappings run in the displayed order. Put referenced objects before dependent records (for example Equipment before Downtime).</p></div></div>
+                <section id="import-plan" class="panel"><div class="section-heading"><span class="step">04</span><div><h2>Import plan</h2><p>Mappings run in the displayed order. Put referenced objects before dependent records (for example Equipment before Downtime).</p></div></div>
                     {#each chosen as item,index (item.id)}<div class="plan-row"><span class="step">{index+1}</span><span class="flex-1">{item.name} · {item.target}</span><button class="secondary" aria-label={"Move " + item.name + " up"} disabled={index===0} onclick={() => move(index,-1)}>↑</button><button class="secondary" aria-label={"Move " + item.name + " down"} disabled={index===chosen.length-1} onclick={() => move(index,1)}>↓</button></div>{:else}<p class="muted">Select mapping profiles above.</p>{/each}
                     <div class="actions"><button id="preview" class="secondary" disabled={!file || !chosen.length} onclick={previewAll}>Validate all</button><button id="import" class="primary" disabled={!file || !chosen.length} onclick={importAll}>Import all</button></div>
                     <p class="footnote">Import validates the sample, saves draft profiles, then uploads the file once per selected profile. Each server batch commits independently. A failure stops later profiles.</p>
