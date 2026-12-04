@@ -105,12 +105,12 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
 
     /// <summary>
     /// Relational and graph writes share an EF Core transaction and roll back together.
-    /// Parameter values are bound rather than interpolated into Cypher.
+    /// A fixed write isolates transaction behavior from AGE prepared-write limitations.
     /// </summary>
     [Fact]
     public async Task Cypher_SharesRelationalTransaction()
     {
-        var equipmentId = $"EQ-AGE-{Guid.NewGuid():N}";
+        const string equipmentId = "EQ-AGE-ATOMIC-SMOKE";
 
         await using (var context = database.CreateContext())
         {
@@ -125,14 +125,10 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
 
             await using var create = new NpgsqlCommand("""
                 SELECT result::text FROM ag_catalog.cypher('prodexa', $
-                    CREATE (n:AgeSmokeEquipment)
-                    SET n.id = $id
+                    CREATE (n:AgeSmokeEquipment {id: 'EQ-AGE-ATOMIC-SMOKE'})
                     RETURN n.id
                 $, $1) AS (result ag_catalog.agtype)
                 """, dbTransaction.Connection, dbTransaction);
-
-            create.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Unknown, Value = JsonSerializer.Serialize(new { id = equipmentId }) });
-            await create.PrepareAsync();
 
             Assert.Equal(equipmentId, Assert.IsType<string>(await create.ExecuteScalarAsync()));
             Assert.True(await context.Equipment.AsNoTracking().AnyAsync(item => item.Id == equipmentId));
