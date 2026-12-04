@@ -33,6 +33,13 @@ public sealed class CsvFieldMapping
     public string? Equals { get; init; }
 
     /// <summary>
+    /// Resolves a supported object reference field in the given external source namespace.
+    /// When absent, the converted identifier is already canonical.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReferenceSourceSystem { get; init; }
+
+    /// <summary>
     /// Set to stable_id to generate a reproducible identifier for the target property.
     /// </summary>
     public string? Generate { get; init; }

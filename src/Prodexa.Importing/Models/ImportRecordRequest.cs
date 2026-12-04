@@ -28,6 +28,13 @@ public sealed class ImportRecordRequest
     public required JsonElement Data { get; init; }
 
     /// <summary>
+    /// Optional field-to-source bindings for external object identifiers in Data.
+    /// An unbound object identifier is interpreted as canonical.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? ObjectReferences { get; init; }
+
+    /// <summary>
     /// Original event timestamp, when known.
     /// </summary>
     public DateTimeOffset? SourceEventAt { get; init; }

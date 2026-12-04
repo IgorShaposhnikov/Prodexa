@@ -115,6 +115,11 @@ public sealed class ProdexaDbContext : DbContext
     /// </summary>
     public DbSet<ObjectParameter> ObjectParameters { get; set; } = null!;
 
+    /// <summary>
+    /// Explicit external identities for canonical production objects.
+    /// </summary>
+    public DbSet<ObjectAlias> ObjectAliases { get; set; } = null!;
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // PostgreSQL timestamptz stores instants, not the original source offsets.

@@ -120,6 +120,10 @@ public sealed class CsvMappingEngine(CsvTargetCatalog catalog)
             SourceRecordId = sourceId,
             SourceRevision = definition.SourceRevision,
             SourceEventAt = sourceEventAt,
+            ObjectReferences = definition.Fields.Values.Any(binding => binding.ReferenceSourceSystem is not null)
+                ? definition.Fields.Where(field => field.Value.ReferenceSourceSystem is not null)
+                    .ToDictionary(field => field.Key, field => field.Value.ReferenceSourceSystem!, StringComparer.Ordinal)
+                : null,
             Data = JsonSerializer.SerializeToElement(converted)
         };
     }

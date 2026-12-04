@@ -32,7 +32,8 @@ public sealed class CsvTargetCatalog
         [nameof(RelationType)] = typeof(RelationType),
         [nameof(ObjectRelation)] = typeof(ObjectRelation),
         [nameof(ParameterDefinition)] = typeof(ParameterDefinition),
-        [nameof(ObjectParameter)] = typeof(ObjectParameter)
+        [nameof(ObjectParameter)] = typeof(ObjectParameter),
+        [nameof(ObjectAlias)] = typeof(ObjectAlias)
     };
 
     /// <summary>
@@ -153,6 +154,16 @@ public sealed class CsvTargetCatalog
                     || binding.SourceFormat is not ("iso8601" or "utc_naive" or "unix_seconds" or "unix_milliseconds"))
                 {
                     throw new ImportValidationException($"Unsupported sourceFormat for field '{name}'.");
+                }
+            }
+
+            if (binding.ReferenceSourceSystem is not null)
+            {
+                ValidateName(binding.ReferenceSourceSystem, $"fields.{name}.referenceSourceSystem", 100);
+
+                if (!ObjectReferenceResolver.IsReferenceField(definition.Target, name) || binding.Generate is not null)
+                {
+                    throw new ImportValidationException($"Field '{name}' cannot resolve an external object identifier.");
                 }
             }
 

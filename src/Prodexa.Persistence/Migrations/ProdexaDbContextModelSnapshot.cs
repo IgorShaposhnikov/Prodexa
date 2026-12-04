@@ -324,6 +324,37 @@ namespace Prodexa.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Prodexa.Core.Objects.ObjectAlias", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ObjectId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SourceSystem")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ObjectId");
+
+                    b.HasIndex("SourceSystem", "ExternalId")
+                        .IsUnique();
+
+                    b.ToTable("object_aliases", (string)null);
+                });
+
             modelBuilder.Entity("Prodexa.Core.Objects.ObjectParameter", b =>
                 {
                     b.Property<bool?>("BooleanValue")
@@ -870,6 +901,15 @@ namespace Prodexa.Persistence.Migrations
                         .HasForeignKey("RelationId", "ObjectId")
                         .HasPrincipalKey("Id", "FromObjectId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.ObjectAlias", b =>
+                {
+                    b.HasOne("Prodexa.Core.Objects.ProductionObject", null)
+                        .WithMany()
+                        .HasForeignKey("ObjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
 #pragma warning restore 612, 618

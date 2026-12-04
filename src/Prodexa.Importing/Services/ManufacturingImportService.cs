@@ -60,6 +60,8 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
         var revisions = existingRecords.ToDictionary(
             record => (record.RecordType, record.SourceRecordId, record.SourceRevision));
 
+        var references = new ObjectReferenceResolver(context);
+
         foreach (var record in batch.Records)
         {
             if (record is null)
@@ -76,7 +78,14 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
                 throw new ImportValidationException("Each imported data value must be a JSON object.");
             }
 
-            var canonicalJson = JsonSerializer.Serialize(record.Data);
+            ObjectReferenceResolver.Validate(record);
+            var canonicalJson = record.ObjectReferences is { Count: > 0 }
+                ? JsonSerializer.Serialize(new
+                {
+                    data = record.Data,
+                    objectReferences = new SortedDictionary<string, string>(record.ObjectReferences, StringComparer.Ordinal)
+                })
+                : JsonSerializer.Serialize(record.Data);
             var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalJson)));
 
             var key = (record.RecordType, record.SourceRecordId, record.SourceRevision);
@@ -93,7 +102,8 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
                 continue;
             }
 
-            var targetId = AddRecord(record);
+            var data = await references.ResolveAsync(record, cancellationToken);
+            var targetId = AddRecord(record.RecordType, data);
 
             var source = new SourceRecord
             {
@@ -153,20 +163,20 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
         };
     }
 
-    private string AddRecord(ImportRecordRequest record)
+    private string AddRecord(string recordType, JsonElement data)
     {
-        switch (record.RecordType)
+        switch (recordType)
         {
             case nameof(PlanTask):
             {
-                var task = Deserialize<PlanTask>(record.Data);
+                var task = Deserialize<PlanTask>(data);
                 ValidateIdentifier(task.Id, "data.id");
                 context.PlanTasks.Add(task);
                 return task.Id;
             }
             case nameof(PlanTaskRevision):
             {
-                var revision = Deserialize<PlanTaskRevision>(record.Data);
+                var revision = Deserialize<PlanTaskRevision>(data);
                 ValidateIdentifier(revision.Id, "data.id");
                 ValidateIdentifier(revision.TaskId, "data.taskId");
 
@@ -181,7 +191,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(Execution):
             {
-                var execution = Deserialize<Execution>(record.Data);
+                var execution = Deserialize<Execution>(data);
                 ValidateIdentifier(execution.Id, "data.id");
                 ValidateIdentifier(execution.TaskRevisionId, "data.taskRevisionId");
 
@@ -195,14 +205,14 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(Equipment):
             {
-                var equipment = Deserialize<Equipment>(record.Data);
+                var equipment = Deserialize<Equipment>(data);
                 ValidateIdentifier(equipment.Id, "data.id");
                 context.Equipment.Add(equipment);
                 return equipment.Id;
             }
             case nameof(Downtime):
             {
-                var downtime = Deserialize<Downtime>(record.Data);
+                var downtime = Deserialize<Downtime>(data);
                 ValidateIdentifier(downtime.Id, "data.id");
                 ValidateIdentifier(downtime.EquipmentId, "data.equipmentId");
 
@@ -216,28 +226,28 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(MaterialDefinition):
             {
-                var material = Deserialize<MaterialDefinition>(record.Data);
+                var material = Deserialize<MaterialDefinition>(data);
                 ValidateIdentifier(material.Id, "data.id");
                 context.MaterialDefinitions.Add(material);
                 return material.Id;
             }
             case nameof(MaterialDefinitionVersion):
             {
-                var version = Deserialize<MaterialDefinitionVersion>(record.Data);
+                var version = Deserialize<MaterialDefinitionVersion>(data);
                 ValidateIdentifier(version.Id, "data.id");
                 context.MaterialDefinitionVersions.Add(version);
                 return version.Id;
             }
             case nameof(MaterialLot):
             {
-                var lot = Deserialize<MaterialLot>(record.Data);
+                var lot = Deserialize<MaterialLot>(data);
                 ValidateIdentifier(lot.Id, "data.id");
                 context.MaterialLots.Add(lot);
                 return lot.Id;
             }
             case nameof(MaterialMovement):
             {
-                var movement = Deserialize<MaterialMovement>(record.Data);
+                var movement = Deserialize<MaterialMovement>(data);
                 ValidateIdentifier(movement.Id, "data.id");
 
                 if (movement.Quantity <= 0m
@@ -256,7 +266,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(ConsumptionNorm):
             {
-                var norm = Deserialize<ConsumptionNorm>(record.Data);
+                var norm = Deserialize<ConsumptionNorm>(data);
                 ValidateIdentifier(norm.Id, "data.id");
 
                 if (norm.QuantityPerOutput <= 0m)
@@ -269,7 +279,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(PlanTaskNorm):
             {
-                var binding = Deserialize<PlanTaskNorm>(record.Data);
+                var binding = Deserialize<PlanTaskNorm>(data);
                 ValidateIdentifier(binding.TaskRevisionId, "data.taskRevisionId");
                 ValidateIdentifier(binding.MaterialId, "data.materialId");
                 context.PlanTaskNorms.Add(binding);
@@ -277,7 +287,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(ObjectType):
             {
-                var type = Deserialize<ObjectType>(record.Data);
+                var type = Deserialize<ObjectType>(data);
                 ValidateIdentifier(type.Id, "data.id");
                 ValidateObjectName(type.Name);
                 context.ObjectTypes.Add(type);
@@ -285,7 +295,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(RelationType):
             {
-                var type = Deserialize<RelationType>(record.Data);
+                var type = Deserialize<RelationType>(data);
                 ValidateIdentifier(type.Id, "data.id");
                 ValidateObjectName(type.Name);
                 context.RelationTypes.Add(type);
@@ -293,7 +303,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(ProductionObject):
             {
-                var item = Deserialize<ProductionObject>(record.Data);
+                var item = Deserialize<ProductionObject>(data);
                 ValidateIdentifier(item.Id, "data.id");
                 ValidateIdentifier(item.TypeId, "data.typeId");
                 ValidateObjectName(item.Name);
@@ -314,7 +324,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(ObjectRelation):
             {
-                var relation = Deserialize<ObjectRelation>(record.Data);
+                var relation = Deserialize<ObjectRelation>(data);
                 ValidateIdentifier(relation.Id, "data.id");
                 ValidateIdentifier(relation.RelationTypeId, "data.relationTypeId");
                 ValidateIdentifier(relation.FromObjectId, "data.fromObjectId");
@@ -324,7 +334,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(ParameterDefinition):
             {
-                var definition = Deserialize<ParameterDefinition>(record.Data);
+                var definition = Deserialize<ParameterDefinition>(data);
                 ValidateIdentifier(definition.Id, "data.id");
                 ValidateObjectName(definition.Name);
 
@@ -339,7 +349,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             }
             case nameof(ObjectParameter):
             {
-                var parameter = Deserialize<ObjectParameter>(record.Data);
+                var parameter = Deserialize<ObjectParameter>(data);
                 ValidateIdentifier(parameter.Id, "data.id");
                 ValidateIdentifier(parameter.ObjectId, "data.objectId");
                 ValidateIdentifier(parameter.ParameterId, "data.parameterId");
@@ -351,8 +361,18 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
                 context.ObjectParameters.Add(parameter);
                 return parameter.Id;
             }
+            case nameof(ObjectAlias):
+            {
+                var alias = Deserialize<ObjectAlias>(data);
+                ValidateIdentifier(alias.Id, "data.id");
+                ValidateIdentifier(alias.SourceSystem, "data.sourceSystem");
+                ValidateIdentifier(alias.ExternalId, "data.externalId");
+                ValidateIdentifier(alias.ObjectId, "data.objectId");
+                context.ObjectAliases.Add(alias);
+                return alias.Id;
+            }
             default:
-                throw new ImportValidationException($"Unsupported record type '{record.RecordType}'.");
+                throw new ImportValidationException($"Unsupported record type '{recordType}'.");
         }
     }
 
