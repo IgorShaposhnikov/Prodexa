@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCsvSample, readCsvSample } from "../src/Prodexa.API/wwwroot/csv-sample.mjs";
+import { parseCsvSample, readCsvSample } from "../src/Prodexa.Client/src/lib/csv-sample.mjs";
 
 test("quoted commas, escaped quotes, multiline fields and a BOM", () => {
     const sample = parseCsvSample('\ufeffid,name,note\r\n1,"Machine, A","said ""ready"""\r\n2,B,"first\nsecond"\r\n');

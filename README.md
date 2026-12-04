@@ -6,7 +6,7 @@ Prodexa imports interconnected production records with source provenance and ana
 
 ## Run the demo
 
-Requires a .NET 10 or newer SDK, the .NET 10 runtime, Docker (running), and Python 3 for the demo verification script. The application targets `net10.0`; `global.json` prefers a 10.x SDK if present but allows a newer installed SDK (for example, 11.0.100) to build it.
+Requires a .NET 10 or newer SDK, the .NET 10 runtime, Docker (running), Node.js 22.12+ or 24 with npm, and Python 3 for the demo verification script. The application targets `net10.0`; `global.json` prefers a 10.x SDK if present but allows a newer installed SDK (for example, 11.0.100) to build it.
 
 Start the Aspire AppHost from the repository root:
 
@@ -14,9 +14,9 @@ Start the Aspire AppHost from the repository root:
 dotnet run --project src/Prodexa.AppHost/Prodexa.AppHost.csproj
 ```
 
-Aspire starts PostgreSQL 17 with Apache AGE 1.7.0 and the modular Prodexa API at `http://localhost:5080`. The development AppHost enables EF Core migrations on startup; running the API independently does not automatically migrate the database. A dedicated persistent Docker volume (`prodexa-postgres-age`) keeps local data between runs. The previous relational-only volume is left untouched.
+Aspire starts PostgreSQL 17 with Apache AGE 1.7.0, the modular API at `http://localhost:5080`, and the Svelte client at `http://localhost:5081`. Aspire manages npm installation and the Vite process. The development AppHost enables EF Core migrations on startup; running the API independently does not automatically migrate the database. A dedicated persistent Docker volume (`prodexa-postgres-age`) keeps local data between runs. The previous relational-only volume is left untouched.
 
-Open [http://localhost:5080/](http://localhost:5080/) for the CSV mapping workspace. Select a local CSV, choose a target model, configure or load a profile, preview the sample, save the profile and import the file. The browser reads the first 20 rows locally; the full file is sent only when Import CSV is selected. Swagger remains available at [http://localhost:5080/swagger](http://localhost:5080/swagger).
+Open [http://localhost:5081/](http://localhost:5081/) for the CSV mapping workspace and object explorer. Select a local CSV, choose a target model, configure or load a profile, preview the sample, save the profile and import the file. The browser reads the first 20 rows locally; the full file is sent only when Import CSV is selected. Swagger remains available at [http://localhost:5080/swagger](http://localhost:5080/swagger).
 
 In another terminal, import the example dataset and verify all three scenarios:
 
@@ -55,3 +55,7 @@ See [import formats](docs/importing.md) for the supported JSON and CSV schemas, 
 The equipment report exposes total, planned and unplanned downtime separately. Each duration is the union of the relevant intervals clipped to the reporting window. Planned and unplanned durations can overlap, so their sum may exceed total downtime. Availability is the fraction of the full reporting window not covered by any recorded downtime; it is not an OEE metric or a measure of scheduled production time.
 
 The [generic production object model](docs/production-objects.md) supports data-defined types, directed relationships, typed parameter observations, JSON/CSV imports and read endpoints. Objects and relationships are projected into Apache AGE in the same transaction as their relational records. The graph API provides bounded multi-hop traversal with direction and edge limits. Startup reconciles objects imported before graph projection was introduced. The existing manufacturing scenarios continue to use relational PostgreSQL storage. Explicit external identities allow relations and observations from different sources to refer to one canonical object. See the [cross-source example](docs/production-objects.md#cross-source-identities) for JSON/CSV imports and alias lookup.
+
+## Client
+
+`src/Prodexa.Client` uses Svelte 5, Tailwind CSS 4 and Bits UI 2. The original CSV workflow and visual language are retained. Data import and the object explorer share one application; no separate manual client launch is needed. The AppHost provides the API endpoint to Vite's development proxy. Run `npm test` and `npm run build` from the client directory for independent checks. The client build emits `dist`; a production deployment configuration is separate from the local Aspire development setup.

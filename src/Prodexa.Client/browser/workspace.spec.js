@@ -1,0 +1,30 @@
+import { test, expect } from "@playwright/test";
+
+test("original import workflow runs through Svelte and the Aspire API", async ({ page }) => {
+    const id = "ui-" + Date.now();
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "CSV import", exact: true })).toBeVisible();
+    await expect(page.getByText("API connected")).toBeVisible();
+    await page.locator("#file").setInputFiles({ name: id + ".csv", mimeType: "text/csv", buffer: Buffer.from("machine_id\n" + id + "\n") });
+    await expect(page.getByText("1 columns · 1 sample rows · not uploaded")).toBeVisible();
+    await page.locator("#profile-id").fill(id);
+    await page.locator("#profile-name").fill("Browser smoke");
+    await page.locator("#source-system").fill(id);
+    await page.locator("#target").selectOption("Equipment");
+    await page.locator('[data-field="id"] .mode').selectOption("column");
+    await page.locator('[data-field="id"] .source-column').selectOption("machine_id");
+    await page.locator("#preview").click();
+    await expect(page.getByRole("heading", { name: "Converted preview" })).toBeVisible();
+    await page.locator("#save").click();
+    await expect(page.getByText("Profile saved. No CSV records have been imported.")).toBeVisible();
+    await page.locator("#import").click();
+    await expect(page.getByRole("heading", { name: "Import result" })).toBeVisible();
+    await expect(page.getByText("Import completed.")).toBeVisible();
+    await page.locator("#import").click();
+    await expect(page.getByText("Import completed.")).toBeVisible();
+    await expect(page.locator(".metric").filter({ hasText: "Unchanged / skipped" }).locator("strong")).toHaveText("1");
+    await page.getByRole("button", { name: "Objects & graph" }).click();
+    await expect(page.getByRole("heading", { name: "Objects & graph" })).toBeVisible();
+    await page.getByRole("button", { name: "Data import" }).click();
+    await expect(page.locator("#profile-id")).toHaveValue(id);
+});

@@ -62,8 +62,6 @@ if (migrateOnStartup || initializeAge)
     }
 }
 
-app.UseDefaultFiles();
-app.UseStaticFiles();
 app.MapControllers();
 
 if (app.Environment.IsDevelopment())

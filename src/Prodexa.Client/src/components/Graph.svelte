@@ -1,0 +1,48 @@
+<script>
+    import { layout } from "../lib/graph.mjs";
+    let { graph, relationTypes, onselect } = $props();
+    let drawing = $derived(layout(graph));
+</script>
+
+<div class="max-h-[520px] overflow-auto rounded-lg border border-line bg-slate-50" tabindex="0" role="region" aria-label="Scrollable production graph">
+    <svg width={drawing.width} height={drawing.height} class="mx-auto block min-w-full" viewBox={"0 0 " + drawing.width + " " + drawing.height} aria-label="Production relationships" role="group">
+        <defs>
+            <marker id="graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#718b9b"/></marker>
+        </defs>
+        {#each drawing.edges as edge (edge.id)}
+            <path d={edge.path} fill="none" stroke="#718b9b" stroke-width="1.5" marker-end="url(#graph-arrow)">
+                <title>{relationTypes[edge.relationTypeId] || edge.relationTypeId}: {edge.fromObjectId} → {edge.toObjectId}</title>
+            </path>
+        {/each}
+        {#each drawing.nodes as item (item.id)}
+            <g transform={"translate(" + item.x + " " + item.y + ")"} role="button" tabindex="0" aria-label={"Explore " + item.name + ", " + item.id} onclick={() => onselect(item.id)} onkeydown={event => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onselect(item.id);
+                }
+            }} class="cursor-pointer">
+                <rect x="-82" y="-28" width="164" height="56" rx="8" fill={item.id === graph.rootId ? "#e0f1ec" : "white"} stroke={item.id === graph.rootId ? "#176b64" : "#9fb4c2"} stroke-width={item.id === graph.rootId ? 2 : 1.3}/>
+                <text text-anchor="middle" y="-5" font-size="12" font-weight="600" fill="#182632">{item.name.length > 24 ? item.name.slice(0, 23) + "…" : item.name}</text>
+                <text text-anchor="middle" y="13" font-size="10" fill="#637484">{item.id.length > 26 ? item.id.slice(0, 25) + "…" : item.id}</text>
+                <title>{item.name} · {item.id}</title>
+            </g>
+        {/each}
+    </svg>
+</div>
+<p class="mt-2 text-xs text-muted">Arrows show the original direction. Select a vertex to explore it. Parallel links are listed individually below.</p>
+<div class="mt-3 overflow-x-auto">
+    <table class="w-full text-sm">
+        <thead><tr><th>From</th><th>Relationship</th><th>To</th></tr></thead>
+        <tbody>
+            {#each graph.relations as edge (edge.id)}
+                <tr>
+                    <td><button class="link" onclick={() => onselect(edge.fromObjectId)}>{edge.fromObjectId}</button></td>
+                    <td>{relationTypes[edge.relationTypeId] || edge.relationTypeId}</td>
+                    <td><button class="link" onclick={() => onselect(edge.toObjectId)}>{edge.toObjectId}</button></td>
+                </tr>
+            {:else}
+                <tr><td colspan="3" class="text-muted">No relationships in this neighborhood.</td></tr>
+            {/each}
+        </tbody>
+    </table>
+</div>

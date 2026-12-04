@@ -4,7 +4,7 @@ Prodexa can map columns from an arbitrary CSV into a supported manufacturing mod
 
 ## CSV mapping workspace
 
-After starting the AppHost, open `http://localhost:5080/`. The built-in workspace uses the same API documented below. It reads a bounded CSV prefix in the browser, loads available target fields and saved profiles, builds a mapping interactively, previews conversions on the server and imports only after the user selects Import CSV. Existing saved profiles are immutable: use a new profile ID for changes. No Node.js installation is needed to run the workspace. The sample reader supports comma-separated files with quoted fields; preview is limited to the first 20 complete records from the first MiB. Full imports retain the existing 75 MB limit and batch semantics.
+After starting the AppHost, open `http://localhost:5081/`. The built-in workspace uses the same API documented below. It reads a bounded CSV prefix in the browser, loads available target fields and saved profiles, builds a mapping interactively, previews conversions on the server and imports only after the user selects Import CSV. Existing saved profiles are immutable: use a new profile ID for changes. Node.js and npm are prerequisites; Aspire starts the Svelte workspace automatically. The sample reader supports comma-separated files with quoted fields; preview is limited to the first 20 complete records from the first MiB. Full imports retain the existing 75 MB limit and batch semantics.
 
 ## Browser and API workflow
 

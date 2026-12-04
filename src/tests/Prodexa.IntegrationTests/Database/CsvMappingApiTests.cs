@@ -173,32 +173,6 @@ public sealed class CsvMappingApiTests(PostgreSqlFixture database)
     }
 
     /// <summary>
-    /// The browser workspace and its ES modules are served by the API.
-    /// </summary>
-    [Fact]
-    public async Task CsvWorkspace_ServesTheImportPageAndScripts()
-    {
-        using var factory = CreateFactory();
-        using var client = factory.CreateClient();
-
-        var page = await client.GetAsync("/");
-        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        Assert.Contains("CSV import", await page.Content.ReadAsStringAsync());
-
-        foreach (var path in new[] { "/import.js", "/csv-sample.mjs", "/styles.css" })
-        {
-            var asset = await client.GetAsync(path);
-            Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
-            Assert.NotEmpty(await asset.Content.ReadAsStringAsync());
-
-            if (path.EndsWith(".js") || path.EndsWith(".mjs"))
-            {
-                Assert.Contains("javascript", asset.Content.Headers.ContentType!.MediaType!);
-            }
-        }
-    }
-
-    /// <summary>
     /// Fractional Unix timestamps retain the precision used by manufacturing datasets.
     /// </summary>
     [Theory]

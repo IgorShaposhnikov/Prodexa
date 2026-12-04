@@ -8,12 +8,19 @@ var postgres = builder.AddPostgres("postgres")
 
 var database = postgres.AddDatabase("prodexa");
 
-builder.AddDotnetProject("prodexa-api", "../Prodexa.API/Prodexa.API.csproj")
+var api = builder.AddDotnetProject("prodexa-api", "../Prodexa.API/Prodexa.API.csproj")
     .WithReference(database, connectionName: "Prodexa")
     .WaitFor(database)
     .WithHttpEndpoint(port: 5080)
     .WithExternalHttpEndpoints()
     .WithEnvironment("Prodexa__MigrateOnStartup", "true")
     .WithEnvironment("Prodexa__InitializeAge", "true");
+
+builder.AddViteApp("prodexa-client", "../Prodexa.Client")
+    .WithReference(api)
+    .WaitFor(api)
+    .WithEnvironment("PRODEXA_API_URL", api.GetEndpoint("http"))
+    .WithEndpoint("http", endpoint => endpoint.Port = 5081)
+    .WithExternalHttpEndpoints();
 
 builder.Build().Run();

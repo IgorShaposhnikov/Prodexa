@@ -1,6 +1,6 @@
 # Graph storage
 
-The final-defense branch adds Apache AGE 1.7.0 for PostgreSQL 17 using the official `apache/age:release_PG17_1.7.0` image. The existing analytical scenarios continue to use relational PostgreSQL. The generic production objects and relationships additionally have an AGE projection.
+The application uses Apache AGE 1.7.0 for PostgreSQL 17 using the official `apache/age:release_PG17_1.7.0` image. The existing analytical scenarios continue to use relational PostgreSQL. The generic production objects and relationships additionally have an AGE projection.
 
 ## Local development
 
@@ -55,6 +55,6 @@ Depth defaults to 2 and accepts 0 through 5; direction defaults to both and acce
 
 A standalone API deployment must initialize AGE after migrations before importing generic objects or using graph endpoints. Set `Prodexa:InitializeAge` explicitly on the initialization process or provision the graph beforehand. The existing local setup is not suitable for public access without authentication.
 
-External aliases are resolved to canonical object IDs before projection; aliases themselves are stored only in the relational model. The interactive graph UI and graph performance testing on large external datasets are still to be implemented.
+External aliases are resolved to canonical object IDs before projection; aliases themselves are stored only in the relational model. The client displays graph neighborhoods; graph performance testing on large external datasets remains open.
 
 References: [Apache AGE setup](https://age.apache.org/age-manual/master/intro/setup.html), [prepared statements](https://age.apache.org/age-manual/master/advanced/prepared_statements.html), [official Docker images](https://hub.docker.com/r/apache/age/tags).
