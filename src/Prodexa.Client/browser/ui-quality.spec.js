@@ -108,7 +108,7 @@ test("graph traverses actual AGE objects and supports navigation and zoom", asyn
     await expect(page.getByRole("heading",{name:"Billet 01",exact:true})).toBeVisible();
     await expect(page.getByText("3 objects · 2 relationships")).toBeVisible();
     await page.getByRole("button",{name:"Objects",exact:true}).click();
-    await page.getByLabel("Identifier or name").fill("TRACE-BILLET-01");
+    await page.locator(".workspace-section:not([hidden])").getByLabel("Identifier or name").fill("TRACE-BILLET-01");
     await page.getByRole("button",{name:"Search",exact:true}).click();
     await page.getByRole("button",{name:/Billet 01 TRACE-BILLET-01/}).click();
     await expect(page.getByRole("cell",{name:"1150.5",exact:true})).toBeVisible();

@@ -102,7 +102,9 @@
                 <Select label={row.column + " field"} bind:value={() => row.field, value => chooseField(row.key,value)} disabled={disabled || !row.target} options={[{value:"",label:"Choose field"},...destinationFields(row)]}/>
                 <div class="grid grid-cols-2 gap-1"><button class="secondary h-8 px-0!" aria-label={"Add destination for " + row.column} onclick={() => duplicate(row)} {disabled}>+</button>{#if row.mode !== "column" || assignments.filter(item => item.column === row.column && item.mode === "column").length > 1}<button class="secondary h-8 px-0!" aria-label={"Remove assignment " + row.key} onclick={() => assignments = assignments.filter(item => item.key !== row.key)} {disabled}>×</button>{/if}</div>
                 {#if field && row.mode !== "generate" && (row.mode === "constant" || field.convertTo === "datetime_utc" || (field.convertTo === "boolean" && row.mode === "column") || supportsReference(row.target,row.field))}
-                    <div class="col-start-2 col-end-4 grid min-w-0 grid-cols-2 items-end gap-2.5 max-[820px]:col-span-full max-[820px]:col-start-auto max-[820px]:col-end-auto max-[480px]:grid-cols-1">
+                    <details class="col-start-2 col-end-4 mt-0! min-w-0 max-[820px]:col-span-full max-[820px]:col-start-auto max-[820px]:col-end-auto" aria-label={row.column + " field settings"}>
+                        <summary class="text-xs">{row.mode === "constant" ? "Constant" : field.convertTo === "datetime_utc" ? formats.find(format => format.value === row.sourceFormat)?.label : row.equalsEnabled ? "Equals " + row.equals : "Field settings"}</summary>
+                        <div class="mt-2 grid min-w-0 grid-cols-2 items-end gap-2.5 max-[480px]:grid-cols-1">
                         {#if row.mode === "constant"}
                             {#if field.values?.length || field.convertTo === "boolean"}<label>Constant<Select label={row.target+"."+row.field+" constant"} bind:value={row.constant} options={[{value:"",label:"Choose value"},...(field.values || ["true","false"]).map(value=>({value,label:value}))]} {disabled}/></label>
                             {:else}<label>Constant<input bind:value={row.constant} {disabled}></label>{/if}
@@ -110,7 +112,8 @@
                         {#if field.convertTo === "datetime_utc"}<label>Timestamp format<Select label={row.target+"."+row.field+" timestamp format"} bind:value={row.sourceFormat} options={formats} {disabled}/></label>{/if}
                         {#if field.convertTo === "boolean" && row.mode === "column"}<label class="check-label min-h-8"><input type="checkbox" bind:checked={row.equalsEnabled} {disabled}> Compare to value</label>{#if row.equalsEnabled}<label>True when equal to<CsvValueSelect bind:value={row.equals} {rows} {catalog} column={row.column} label="True when equal to" {disabled}/></label>{/if}{/if}
                         {#if supportsReference(row.target,row.field)}<label>External source namespace<input bind:value={row.referenceSourceSystem} placeholder="Empty = canonical ID" {disabled}></label>{/if}
-                    </div>
+                        </div>
+                    </details>
                 {/if}
             </div>
         {/each}
@@ -128,10 +131,12 @@
                     <label>Source revision<input bind:value={group.sourceRevision} maxlength="100" {disabled}></label>
                     <label>Source record ID column<Select label={target+" source record ID column"} bind:value={group.sourceRecordIdColumn} options={[{value:"",label:"Generated from dataset and row"},...columns.map(value=>({value,label:value}))]} {disabled}/></label>
                 </div>
+                <details open class="mt-2" aria-label={target + " row filters"}><summary class="text-xs">Row filters · {group.filters.length}</summary>
                 <div class="subheading"><div><h3>Row filters</h3><p>Choose all allowed values in one filter per column. Only matching rows produce this entity.</p></div><button class="secondary" onclick={() => group.filters.push({column:"",values:""})} {disabled}>Add filter</button></div>
                 {#each group.filters as filter,index (filter)}
                     <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_5rem] items-start gap-2.5 mb-2 max-[820px]:grid-cols-1"><label>CSV column<Select label={target+" filter "+(index+1)+" column"} bind:value={filter.column} onchange={() => { filter.values = ""; filter.originalValues = []; filter.initialText = ""; }} options={[{value:"",label:"Choose column"},...columns.map(value=>({value,label:value,disabled:group.filters.some(other=>other !== filter && other.column === value)}))]} {disabled}/></label><label>Allowed values<CsvValueSelect value={filter.originalValues ?? (filter.values ? filter.values.split(/\r?\n/) : [])} {rows} {catalog} column={filter.column} label={target+" allowed values"} multiple disabled={disabled || !filter.column} onvalueschange={values => { filter.originalValues = values; filter.initialText = values.join("\n"); filter.values = filter.initialText; }}/></label><button class="danger mt-[1.25rem] h-8" onclick={() => group.filters.splice(index,1)} {disabled}>Remove</button></div>
                 {/each}
+                </details>
             </details>
         {/if}
     {/each}
