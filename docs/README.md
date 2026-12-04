@@ -1,13 +1,25 @@
-# Documentation
+# Документация Prodexa
 
-Prodexa currently runs as an ASP.NET Core modular monolith with PostgreSQL, EF Core migrations and local .NET Aspire orchestration. It implements three analytical scenarios, JSON/CSV ingestion, declarative CSV mapping, source provenance and idempotent replay. The Svelte browser workspace and Swagger provide access to the import API.
+Prodexa — прототип хранилища сквозных производственных данных. Система принимает записи из разных источников, приводит их к общей модели, сохраняет происхождение и позволяет исследовать производственные связи и рассчитывать показатели.
 
-- [Quick start and reproducible scenarios](../README.md)
-- [User guide: import, exploration and analytics](user-guide.md)
-- [System architecture and design decisions](architecture.md)
-- [Import formats and constraints](importing.md)
-- [CSV mapping profiles and browser workflow](csv-mapping.md)
-- [Apache AGE setup and graph integration checks](graph-storage.md)
-- [Generic production objects, imports and traceability example](production-objects.md)
+Документация описывает состояние ветки develop на коммите [97a75c7](https://github.com/IgorShaposhnikov/Prodexa/commit/97a75c7aaea8ae50689e71521fe5da89a9207be7). Она ведётся отдельно от разработки. Примеры команд следует выполнять на соответствующей версии приложения из develop, а не считать код в ветке docs актуальной сборкой.
 
-The implemented relational model supports the current analytical scenarios. The generic object model, typed parameter history, directed relationships, explicit external identities and import/read APIs are implemented. Apache AGE is initialized at startup, existing objects are reconciled, and new objects and relationships are projected atomically with relational imports. The public graph endpoint supports bounded traversal; the client displays interactive graph neighborhoods. The current prototype is intended for a trusted development environment.
+## Как читать документацию
+
+| Раздел | Что в нём описано |
+| --- | --- |
+| [Запуск и руководство пользователя](user-guide.md) | От установки до просмотра результатов, полный сценарий PIADE |
+| [Архитектура](architecture.md) | Границы системы, модули, потоки данных, транзакции |
+| [Модель данных](data-model.md) | Сущности, связи, измерения, идентичность, происхождение |
+| [CSV-маппинг](csv-mapping.md) | Визуальная настройка и JSON-контракт, преобразования и фильтрация |
+| [HTTP API](api-reference.md) | Методы, параметры, запросы, ответы, ограничения |
+| [Аналитика](analytics.md) | Смысл трёх отчётов, формулы и проверяемые примеры |
+| [Граф и сквозная прослеживаемость](graph-guide.md) | Как получить настоящий граф, объединить источники и читать связи |
+| [Диагностика и восстановление](troubleshooting.md) | Ошибки импорта, идентификаторы, повторный запуск, состояние БД |
+| [Проверка и демонстрация](verification.md) | Команды тестирования, критерии готовности и сценарий защиты |
+
+Дополнительные технические справочники на английском: [форматы импорта](importing.md), [универсальные объекты](production-objects.md), [реализация AGE](graph-storage.md). Русскоязычные главы объясняют назначение системы и практические действия, не заменяя исходный код как окончательный источник контрактов.
+
+## Что система не делает
+
+Prodexa не является полноценной MES или ERP, не управляет оборудованием и не угадывает значение неизвестных столбцов. Она не выполняет автоматическое объединение одноимённых объектов из разных источников. Импорт обычных Equipment и Downtime не создаёт граф автоматически: граф строится из явно зарегистрированных ProductionObject и ObjectRelation. Прототип рассчитан на доверенную локальную среду; аутентификация и промышленное развёртывание пока не реализованы.

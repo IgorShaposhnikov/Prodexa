@@ -1,57 +1,107 @@
-# User guide
+# Руководство пользователя
 
-## Start the workspace
+## 1. Установка и запуск
 
-Install the prerequisites in the [quick start](../README.md), start Docker and run:
+Требуется .NET SDK 10 или новее с установленным runtime .NET 10, Docker, Node.js 22.12+ (или 24) и npm. Python 3 нужен для проверочного сценария. Приложение собирается под net10.0.
 
-```sh
+Из корня репозитория с актуальной веткой develop выполните:
+
+```powershell
+git switch develop
+git pull --ff-only
 dotnet run --project src/Prodexa.AppHost
 ```
 
-Aspire starts the database, API and Svelte client. Open http://localhost:5081/. The Overview shows counts from the active database. A fresh database has zero records; the interface does not seed demonstration data automatically.
+Docker должен быть запущен. Aspire поднимает PostgreSQL 17 с Apache AGE 1.7.0, API и клиент. npm и Vite запускаются оркестратором. Самостоятельно запускать клиент в обычном сценарии не требуется.
 
-## Import a CSV
+| Адрес | Назначение |
+| --- | --- |
+| http://localhost:5081 | Пользовательский интерфейс |
+| http://localhost:5080/swagger | Swagger UI в Development |
+| Dashboard URL из вывода AppHost | Состояние ресурсов и консольные журналы |
 
-1. Open Data import and choose or drop a UTF-8 CSV with a header row. The browser reads the first 20 data rows locally.
-2. Register or select the source namespace. Use the same source identifier for files from the same upstream system. A filename or column layout is not evidence of origin.
-3. Set a stable dataset ID. Preserve it and the row order when replaying the same dataset.
-4. In Column mapping, choose an entity and its field for each relevant header. Leave unused columns unmapped. The + button assigns another destination to the same column.
-5. Configure additional values, conversions and filters when necessary. Required fields must all have assignments. The profile settings also specify how to identify source records.
-6. Add to import plan, then review the execution order. Alternatively load an existing mapping JSON or select saved profiles.
-7. Validate all sends the sample to the backend. It checks mapping rules and conversion of the sample, not every row or database reference. Review the converted records.
-8. Import all saves unsaved profiles and runs each selected profile. An error stops later profiles. Earlier committed batches remain; consult Import history before retrying.
+База сохраняется в Docker volume prodexa-postgres-age. Остановка приложения не удаляет данные. Старый relational-only volume не переносится автоматически. Не удаляйте volume ради исправления маппинга.
 
-Saved profiles are immutable. To change a saved profile, copy it with a new ID. A new profile or dataset identifier is not a safe way to replay existing records: generated identities may change.
+## 2. Рабочее пространство
 
-### PIADE example
+Верхняя панель переключает разделы; левая показывает контекст текущего раздела.
 
-The example source package contains two mappings, in dependency order:
+- Overview: фактические счётчики хранилища и принятые ревизии по источникам.
+- Objects: каталог универсальных объектов, наблюдения параметров, связи и алиасы.
+- Graph: ограниченный граф связей вокруг выбранного объекта.
+- Data model: регистрация и просмотр категорий объектов, отношений и параметров.
+- Data import: CSV, источники, визуальные и JSON-профили, план и история импорта.
+- Analytics: три специализированных табличных отчёта.
 
-| CSV column | Destination | Conversion |
-| --- | --- | --- |
-| equipment_ID | Equipment.id | String |
-| equipment_ID | Downtime.equipmentId | String reference |
-| interval_start | Downtime.startAt | Offset date/time |
-| end | Downtime.endAt | Fractional Unix seconds |
-| alarm | Downtime.reasonCode | String |
-| type | Downtime.isPlanned | Equals scheduled_downtime |
+Нулевая статистика на чистой базе нормальна. Приложение не добавляет демонстрационные записи автоматически.
 
-Equipment uses equipment_ID as its source record ID so repeated equipment rows are skipped. Downtime uses generated stable IDs and filters type to downtime and scheduled_downtime. Other columns are intentionally unused by these two profiles.
+## 3. Быстрый импорт PIADE без ручного маппинга
 
-For the defense dataset, use the provided [source package](../src/Prodexa.Client/public/examples/piade-source.json) and original dataset ID piade-full when replaying. Do not infer PIADE from column names alone. The sample does not prove that every row can be imported.
+Используйте исходный raw_data.csv с предзащиты, а не экспорт таблицы из браузера. В файле десять заголовков: interval_start, equipment_ID, alarm, type, start, end, elapsed, pi, po, speed.
 
-## Explore the warehouse
+1. Откройте Data import и перетащите CSV в область Source file. Убедитесь, что видны десять столбцов и образец строк.
+2. В Dataset ID укажите piade-full, если это исходный набор предзащиты в прежнем порядке. Не используйте автоматически предложенное имя raw_data (2) или raw_data (3) для повторной загрузки того же набора.
+3. Нажмите Load example source package либо Load mapping JSON и загрузите [готовый JSON](../src/Prodexa.Client/public/examples/piade-source.json). Нажмите Load profiles.
+4. Пакет зарегистрирует источник PIADE при необходимости. В Mapping profiles оставьте только piade-equipment-v1 и piade-downtime-v2.
+5. В Import plan установите Equipment первым, Downtime вторым. Порядок управляется стрелками. Автоматическая сортировка зависимостей пока не реализована.
+6. Нажмите Validate all. Просмотрите преобразованные записи, особенно startAt, endAt и isPlanned.
+7. Если проверка успешна, нажмите Import all. Клиент сохранит новые профили и последовательно выполнит загрузки.
 
-Overview groups accepted revisions by source and record type. Data model registers object types, relationship types and parameter definitions. Objects shows registered production objects, parameter observations, direct links and external identities. Graph explores bounded neighborhoods around a chosen production object. Use Analytics for production task, equipment downtime and material consumption calculations.
+Если пакет сообщает, что профиль с таким ID уже существует с другими правилами, не обходите ошибку случайным новым ID. Сначала экспортируйте сохранённый профиль и проверьте историю. См. [диагностику](troubleshooting.md).
 
-Equipment and Downtime alone support the downtime report, but do not create generic production objects or graph edges automatically. To demonstrate graph traceability use the [generic object example](production-objects.md).
+## 4. Как настроить произвольный CSV
 
-## Current limitations
+Сначала определите, что означает одна строка исходного файла. Это может быть событие, объект, измерение или запись, из которой извлекаются несколько сущностей. Заголовок сам по себе не доказывает смысл.
 
-The prototype assumes a trusted local environment. Each selected mapping uploads the CSV separately; a whole import plan is not one transaction. Source IDs are user declarations, not authenticated upstream identities. History records per-profile attempts, not a stored copy of the uploaded file. A process interrupted before completion can leave an execution marked Running. See [CSV mapping](csv-mapping.md) and [graph storage](graph-storage.md) for the API contracts and limits.
+Загрузите файл. Предпросмотр раскрывается автоматически, а справа или слева отображаются его столбцы. Если источника ещё нет, зарегистрируйте его через Add source. Source ID должен обозначать систему, например MES-A или PIADE; Display name необязателен и по умолчанию совпадает с ID. При следующих загрузках из той же системы выбирайте существующий источник.
 
-### Mapping controls and validation
+В Column mapping для каждого заголовка выберите Entity и затем Field. Ненужные столбцы оставьте Not mapped. Кнопка + создаёт дополнительное назначение того же столбца. Занятые поля остаются видимыми, но недоступными для повторного выбора. Поиск по одной букве показывает начальные совпадения; длинный запрос ставит префиксы перед совпадениями внутри строки.
 
-The mapping selectors support text search. Fields already assigned in another row remain visible but cannot be selected twice. The comparison and row-filter editors offer values from a local scan of the CSV. This scan retains at most 100 distinct values per column, each up to 512 characters; other values can be entered manually. The initial 20-row preview remains separate from this scan. It does not establish that every row can be converted or imported. Required string `id` fields without an explicit assignment receive `stable_id`; references to other entities still need an explicit mapping. For PIADE, apply the `type` filter only to Downtime, not Equipment, and use `equipment_ID` as the Equipment source record ID column. Keep the Equipment profile before Downtime in the execution plan.
+Если значение отсутствует в файле, можно добавить Constant или Generated ID. Для несопоставленного обязательного строкового id колонковый редактор автоматически добавляет stable_id. Ссылки на другие объекты не генерируются автоматически вместо реальных ID.
 
-Select multiple allowed values in the same row filter, not in separate filters for the same column. A blank CSV value is shown only when explicitly selected from the available CSV values; an unselected control does not add a filter value. Adding column assignments to the plan retains the assignments. Update import plan replaces the unsaved profiles previously created by that editor; saved profiles remain immutable. The plan is scrolled into view after adding mappings.
+### Пример ручной настройки PIADE
+
+| Столбец | Entity | Field | Дополнительное правило |
+| --- | --- | --- | --- |
+| interval_start | Downtime | startAt | Date with UTC offset |
+| equipment_ID | Equipment | id | Исходная строка |
+| equipment_ID (доп. назначение) | Downtime | equipmentId | Ссылка на машину |
+| alarm | Downtime | reasonCode | Исходная строка |
+| type | Downtime | isPlanned | Compare to value: scheduled_downtime |
+| end | Downtime | endAt | Unix seconds |
+| start, elapsed, pi, po, speed | Not mapped | — | Не используются в этих профилях |
+
+Downtime.id создаётся автоматически. Для Equipment выберите Source record ID column = equipment_ID. Для Downtime — Generated from dataset and row. Source revision оставьте 1 для исходного набора. Профили называются piade-equipment-v1 и piade-downtime-v2 соответственно.
+
+В секции Downtime profile settings добавьте один Row filter: CSV column = type, Allowed values = downtime и scheduled_downtime. В Equipment фильтров нет. Не создавайте два фильтра на один и тот же столбец. Пустая строка CSV может быть отдельным значением; она не нужна для PIADE.
+
+Нажмите Add to import plan. Сопоставления остаются в редакторе, а кнопка Update import plan позволяет обновить созданные этим редактором несохранённые профили. После сохранения профиль неизменяем. Для нескольких различных правил одной сущности используйте отдельный Mapping editor.
+
+## 5. Проверка и результат
+
+Validate all проверяет максимум первые 20 строк, а не весь файл. Если образец не содержит подходящих строк, нулевое число преобразованных записей может быть корректным результатом фильтра. Preview не проверяет существование всех ссылок в БД и конфликты всех исходных идентификаторов.
+
+Import results показывает Scanned, Filtered, Imported, Skipped и статус каждого профиля. Scanned относится к отдельному проходу по файлу. Не суммируйте Scanned двух профилей как количество уникальных строк исходного CSV.
+
+Для полного исходного набора PIADE на чистой базе ориентир:
+
+| Профиль | Scanned | Filtered | Imported | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Equipment | 429394 | 0 | 5 | 429389 |
+| Downtime | 429394 | 315528 | 113866 | 0 |
+
+Это ожидаемые значения для известного файла предзащиты, а не новый подтверждённый прогон текущей версии UI. На непустой базе Imported и Skipped зависят от прежних загрузок. Идентичный повтор должен пропустить уже принятые записи.
+
+## 6. После импорта
+
+Откройте Import history у PIADE, проверьте оба выполнения и статус Completed. Затем в Overview нажмите Refresh и выберите источник PIADE. Сводка показывает принятые исходные ревизии, а не число просмотренных строк.
+
+Для отчёта выберите Analytics → Equipment downtime. Введите Equipment ID = s_1, Period start (UTC) = 2020-01-01T00:00, Period end (UTC) = 2020-01-02T00:00. Нажмите Run report. На исходных данных ориентир — около 222,31 минуты суммарных простоев и 84,56% доступности. Это расчёт на полный суточный интервал, не OEE.
+
+Чтобы увидеть граф, используйте отдельный демонстрационный набор из [руководства по графу](graph-guide.md). Обычный PIADE-пакет создаёт Equipment и Downtime, но не ProductionObject и ObjectRelation. Пустой Graph после успешного PIADE-импорта не означает ошибку хранения.
+
+## 7. Сохранение профилей и восстановление
+
+Сохранённые правила можно экспортировать как JSON. Copy / edit создаёт новый профиль; существующий не переписывается. Изменение ID профиля может изменить производные идентификаторы, поэтому копирование не является безопасным способом повторить уже начатый импорт.
+
+История содержит одну запись на фактический вызов CSV-импорта. Ошибка предварительной проверки может не создать запись истории. Failed не гарантирует, что ни одной записи не сохранено: предыдущие транзакции могли завершиться. Проверьте состояние перед повтором. Подробный порядок приведён в [диагностике](troubleshooting.md).

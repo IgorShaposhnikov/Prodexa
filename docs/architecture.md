@@ -1,36 +1,103 @@
-# Architecture
+# Архитектура и назначение
 
-## Purpose and boundaries
+## 1. Задача
 
-Prodexa is a prototype for storing and integrating heterogeneous manufacturing data and investigating its relationships. It is not a replacement for MES or ERP systems. The current analytical scenarios use relational manufacturing entities; the generic model supports additional object categories, directed relationships and typed observations without a schema change per category.
+В производстве сведения об одном процессе могут храниться в нескольких системах: планирование знает заданный объём и срок, оборудование сообщает о простоях, склад фиксирует движение материалов, лаборатория — измерения. Форматы файлов, имена столбцов и идентификаторы отличаются. Если анализировать эти наборы независимо, нельзя надёжно ответить, из какой партии получена продукция, на каком оборудовании она обработана и какие параметры сопровождали процесс.
 
-## Components
+Prodexa решает задачу интеграции и хранения, а не управления технологическим процессом. Источники остаются внешними системами. Пользователь определяет смысл данных, приложение проверяет соответствие модели, сохраняет записи и предоставляет запросы к результату. Универсальность означает возможность настроить новый формат входных данных без нового парсера для каждой таблицы и определить новые категории объектов без создания отдельной таблицы для каждой отрасли.
 
-| Component | Responsibility |
+## 2. Общая схема
+
+```mermaid
+flowchart LR
+    A[CSV и JSON] --> B[Svelte Client]
+    B --> C[ASP.NET Core API]
+    A --> C
+    C --> D[Importing]
+    D --> E[(PostgreSQL)]
+    D --> F[Apache AGE]
+    C --> G[Objects]
+    G --> E
+    G --> F
+    C --> H[Production / Equipment / Materials]
+    H --> E
+    F --- E
+```
+
+AGE работает внутри PostgreSQL, а не как независимая удалённая графовая база. Схема показывает логические компоненты. Запуск локальной среды организован Aspire; он не является отдельной бизнес-службой.
+
+## 3. Ответственность модулей
+
+| Проект | Ответственность |
 | --- | --- |
-| Prodexa.Client | Svelte workspace, CSV sampling, mapping configuration, catalog and reports |
-| Prodexa.API | ASP.NET Core HTTP endpoints and module composition |
-| Prodexa.Importing | Mapping validation, conversion, source identity, import history and persistence orchestration |
-| Prodexa.Objects | Generic object read model, graph traversal and warehouse overview |
-| Prodexa.Production / Equipment / Materials | Domain-specific analytical scenarios |
-| Prodexa.Core | Domain records and contracts |
-| Prodexa.Persistence | EF Core relational storage and Apache AGE projection |
-| Prodexa.AppHost | Local development orchestration |
+| Prodexa.Core | Доменные сущности и перечисления, общие контракты |
+| Prodexa.Persistence | DbContext, EF Core-конфигурации, миграции, операции с AGE |
+| Prodexa.Importing | Приём JSON и CSV, каталог целей, преобразования, проверка и происхождение |
+| Prodexa.Objects | Чтение универсальных объектов, связей, параметров, графа и сводки |
+| Prodexa.Production | Отчёт о просроченных производственных заданиях |
+| Prodexa.Equipment | Расчёт простоев и доступности оборудования |
+| Prodexa.Materials | Сравнение фактического расхода с нормами |
+| Prodexa.API | Композиция модулей, HTTP, сериализация, обработка ошибок |
+| Prodexa.Client | Svelte 5, Tailwind CSS 4, Bits UI 2, Vite, пользовательское рабочее пространство |
+| Prodexa.AppHost | Запуск контейнера PostgreSQL/AGE, API и клиента |
 
-The browser sends requests through the Vite API proxy. PostgreSQL is the authoritative record store. Apache AGE represents canonical production objects and relations as a graph projection in the same database. The relational import and graph writes are coordinated transactionally for each import batch. See [graph storage](graph-storage.md).
+Модули исполняются внутри одного серверного процесса. Это модульный монолит, а не набор микросервисов. Общая база и транзакции позволяют не вводить распределённое согласование для учебного прототипа. Клиент обращается к API через Vite proxy; самостоятельный production-hosting клиента не входит в локальную конфигурацию.
 
-## Import data flow
+## 4. Два представления производственных данных
 
-CSV header and sample → browser mapping editor → ordinary JSON mapping profiles → server preview → saved profiles → full CSV import → validated source records and domain records → PostgreSQL and applicable AGE projection.
+Реляционная модель содержит специализированные сущности для трёх отчётов: задания, исполнения, оборудование, простои, партии, движения и нормы. Она задаёт конкретные ограничения и позволяет точно рассчитывать показатели.
 
-The column-first editor is a presentation model. It compiles one profile per selected destination entity, preserving the existing server contract. A column may feed multiple destination fields; values absent from the file may be constant or generated. The server remains authoritative for conversions, record validation and reference resolution.
+Универсальная модель содержит категории, объекты, направленные отношения и наблюдения параметров. Категории определяются данными, например «плавка», «заготовка», «лист», «станок». Это обеспечивает расширяемость без новой схемы для каждой категории. Универсальный объект может ссылаться на Equipment или MaterialLot; существующие записи при этом не копируются автоматически.
 
-## Identity and provenance
+PostgreSQL хранит канонические сведения, а AGE — графовую проекцию идентификаторов объектов и отношений. Метаданные, параметры и происхождение читаются из реляционного представления. Это не два независимых источника истины.
 
-A source namespace identifies an upstream system, not a canonical object. Source record identity and revision are recorded separately from the canonical identifier. Identical replay skips a previously accepted revision; conflicting payloads or duplicate canonical IDs are rejected. Cross-source identity is explicitly registered with ObjectAlias. The prototype does not infer matching entities automatically.
+## 5. Поток импорта CSV
 
-The import history records CSV execution attempts independently of source revisions. The preview is deliberately bounded to a small sample. Full imports commit in batches, and a multi-profile plan stops on failure rather than claiming global atomicity.
+1. Клиент читает заголовки и первые 20 последовательных записей; полный файл остаётся локальным.
+2. Web Worker отдельно сканирует значения для подсказок. Это не серверная валидация.
+3. Каталог целей поступает от API. Пользователь сопоставляет столбцы с сущностями и полями, задаёт константы, преобразования, фильтры и идентификацию.
+4. Клиент формирует обычные JSON-профили. Колонковый редактор создаёт по одному профилю на выбранную сущность.
+5. Preview преобразует образец тем же движком, который применяется при импорте, но ничего не сохраняет.
+6. Профили сохраняются в PostgreSQL. Затем CSV отправляется для каждого выбранного профиля отдельно, в указанном порядке.
+7. Сервер копирует загрузку во временный файл, проверяет заголовки, читает записи, фильтрует и преобразует их. Каждые 500 преобразованных записей отправляются транзакционному импортёру.
+8. Импортёр проверяет происхождение, повторные записи, ссылки и ограничения модели. Новые канонические записи и их происхождение сохраняются совместно. Для универсальных объектов и отношений в той же транзакции формируется проекция AGE.
+9. Временный файл удаляется при завершении обработки. История хранит попытку импорта и результат, а не архив оригинальных файлов.
 
-## Verification and deployment scope
+```mermaid
+sequenceDiagram
+    participant U as Client
+    participant A as API
+    participant I as Importing
+    participant P as PostgreSQL / AGE
+    U->>A: GET targets
+    A-->>U: Поля и типы
+    U->>A: POST mappings/preview
+    A-->>U: Преобразованный образец
+    U->>A: POST mappings
+    A->>P: Сохранить профиль
+    U->>A: CSV + datasetId
+    A->>I: Прочитать файл
+    loop Пакет до 500 записей
+        I->>P: Проверка и запись в транзакции
+        P-->>I: Commit или rollback
+    end
+    A-->>U: Счётчики или ошибка
+```
 
-Build and integration tests use the repository's CI configuration. The browser smoke scenario runs against the Aspire application. CI uses small representative CSV samples; this does not establish full-dataset performance. The deployment setup is intended for trusted local use, not a hardened multi-tenant service.
+## 6. Границы транзакций и повторный импорт
+
+JSON-пакет до 500 записей является атомарным. CSV целиком атомарным не является: предыдущие пакеты остаются после ошибки в последующем. План из нескольких профилей также не является одной транзакцией. Клиент останавливает последовательность на первой ошибке.
+
+Источник, тип записи, исходный ID и ревизия определяют происхождение. Хеш позволяет отличить повтор той же записи от изменения под прежней ревизией. Канонический ID определяет объект или событие внутри модели. Изменение профиля или Dataset ID может изменить генерируемые идентификаторы; поэтому повторный импорт нельзя выполнять с произвольными новыми значениями.
+
+## 7. Согласованность графа
+
+Новые вершины создаются до рёбер. При импорте универсальных объектов и отношений транзакционная advisory lock сериализует соответствующие изменения; ошибка проекции откатывает реляционные и графовые изменения текущего пакета. При старте инициализация AGE создаёт недостающие структуры и согласует существующие канонические объекты и отношения. Это не универсальный механизм исправления произвольных ручных изменений графа.
+
+Запрос графа выполняет ограниченный обход по уровням и разрешает метаданные в одной repeatable-read транзакции. Пользователю доступен контролируемый API, а не произвольное выполнение Cypher.
+
+## 8. Ограничения и эксплуатация
+
+Текущая конфигурация предназначена для локального доверенного использования. Нет аутентификации, ролей, многопользовательской изоляции, автоматического объединения объектов, глобальной транзакции на весь файл или редактора произвольных запросов. Состояние Running в истории может сохраниться после аварийного завершения процесса. Полная предварительная проверка всех данных и производительность на больших графах требуют отдельного подтверждения.
+
+См. [модель данных](data-model.md), [HTTP API](api-reference.md) и [реализацию AGE](graph-storage.md).
