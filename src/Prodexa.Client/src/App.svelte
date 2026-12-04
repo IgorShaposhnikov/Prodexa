@@ -67,7 +67,7 @@
                 <DropdownMenu.Trigger class="icon-button" aria-label="Appearance"><Icon name="settings"/></DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
                     <DropdownMenu.Content class="menu" sideOffset={6} align="end">
-                        <DropdownMenu.Label class="sidebar-label px-2">Appearance</DropdownMenu.Label>
+                        <div class="sidebar-label px-2">Appearance</div>
                         {#each ["dark", "light", "system"] as value}
                             <DropdownMenu.Item class="menu-item" onSelect={() => changeTheme(value)}><span class="capitalize">{value}</span>{#if theme === value}<Icon name="check"/>{/if}</DropdownMenu.Item>
                         {/each}

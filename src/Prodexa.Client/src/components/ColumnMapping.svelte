@@ -94,8 +94,8 @@
             {@const field = definition(row)}
             <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem] items-start gap-2.5 px-2.5 py-2 max-[820px]:grid-cols-2 border-t border-line column-map-row">
                 <div class="min-w-0"><strong class="field-name">{row.mode === "column" ? row.column : row.mode === "generate" ? "Generated ID" : "Constant"}</strong>{#if row.mode === "column"}<p class="muted break-all">{sample(row.column)}</p>{/if}</div>
-                <Select label={row.column + " entity"} value={row.target} options={targetOptions} {disabled} onchange={value => chooseTarget(row.key,value)}/>
-                <Select label={row.column + " field"} value={row.field} disabled={disabled || !row.target} options={[{value:"",label:"Choose field"},...destinationFields(row)]} onchange={value => chooseField(row.key,value)}/>
+                <Select label={row.column + " entity"} bind:value={() => row.target, value => chooseTarget(row.key,value)} options={targetOptions} {disabled}/>
+                <Select label={row.column + " field"} bind:value={() => row.field, value => chooseField(row.key,value)} disabled={disabled || !row.target} options={[{value:"",label:"Choose field"},...destinationFields(row)]}/>
                 <div class="grid grid-cols-2 gap-1"><button class="secondary h-8 px-0!" aria-label={"Add destination for " + row.column} onclick={() => duplicate(row)} {disabled}>+</button>{#if row.mode !== "column" || assignments.filter(item => item.column === row.column && item.mode === "column").length > 1}<button class="secondary h-8 px-0!" aria-label={"Remove assignment " + row.key} onclick={() => assignments = assignments.filter(item => item.key !== row.key)} {disabled}>×</button>{/if}</div>
                 {#if field && row.mode !== "generate" && (row.mode === "constant" || field.convertTo === "datetime_utc" || (field.convertTo === "boolean" && row.mode === "column") || supportsReference(row.target,row.field))}
                     <div class="col-start-2 col-end-4 grid min-w-0 grid-cols-2 items-end gap-2.5 max-[820px]:col-span-full">

@@ -29,7 +29,7 @@
         </Combobox.Trigger>
     </div>
     <Combobox.Portal>
-        <Combobox.Content class="select-menu w-[var(--bits-combobox-anchor-width)] max-h-[min(280px,var(--bits-combobox-content-available-height))]" sideOffset={4} align="start">
+        <Combobox.Content class="select-menu min-w-0 w-[var(--bits-combobox-anchor-width)] max-h-[min(280px,var(--bits-combobox-content-available-height))]" sideOffset={4} align="start">
             <Combobox.Viewport>
                 {#each filtered as option (key(option.value))}
                     <Combobox.Item value={key(option.value)} label={option.label} disabled={option.disabled ?? false} class="select-option data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50">

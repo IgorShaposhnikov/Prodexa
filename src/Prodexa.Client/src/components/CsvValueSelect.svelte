@@ -7,6 +7,7 @@
     let candidates = $derived([...new Set([...(catalog?.[column]?.values || rows.map(row => row[column]).filter(item => item != null)), ...values])]);
     let options = $derived(candidates.map(item => ({value:item,label:item === "" ? "(empty)" : item})));
     function add(item) {
+        next = "";
         if (values.includes(item)) return;
         const updated = [...values,item];
         value = updated;
@@ -26,7 +27,7 @@
                 <span class="inline-flex max-w-full items-center gap-1 rounded border border-line px-2 py-1 text-xs"><span class="break-all">{item === "" ? "(empty)" : item}</span><button type="button" class="text-muted hover:text-ink" aria-label={"Remove " + item} onclick={() => remove(index)} {disabled}>×</button></span>
             {/each}
         </div>
-        <Select value={next} options={[{value:"",label:"Add value…"},...options.filter(item => item.value !== "" && !values.includes(item.value))]} {label} {disabled} allowCustom onchange={add}/>
+        <Select bind:value={next} options={[{value:"",label:"Add value…"},...options.filter(item => item.value !== "" && !values.includes(item.value))]} {label} {disabled} allowCustom onchange={add}/>
         {#if !values.includes("")}<button type="button" class="link mt-1 text-xs" onclick={() => add("")} {disabled}>Add empty value</button>{/if}
     {:else}
         <Select bind:value {options} {label} {disabled} allowCustom placeholder="Choose or type a value"/>

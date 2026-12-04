@@ -65,7 +65,7 @@
                 <label>Profile ID<input id="profile-id" maxlength="100" bind:value={profile.id} placeholder="equipment-v1"></label>
                 <label>Profile name<input id="profile-name" maxlength="200" bind:value={profile.name} placeholder="Equipment"></label>
                 <label>Source revision<input id="revision" maxlength="100" bind:value={profile.sourceRevision}></label>
-                <label>Target model<Select id="target" label="Target model" value={profile.target} options={[{value:"",label:"Choose a model"}, ...targets.map(item => ({value:item.target,label:item.target}))]} onchange={changeTarget}/></label>
+                <label>Target model<Select id="target" label="Target model" bind:value={() => profile.target, changeTarget} options={[{value:"",label:"Choose a model"}, ...targets.map(item => ({value:item.target,label:item.target}))]}/></label>
                 <label>Source record ID column<Select id="source-id" label="Source record ID column" bind:value={profile.sourceRecordIdColumn} options={columnsFor(profile.sourceRecordIdColumn,"Generated from dataset and row")}/></label>
             </div>
             <div class="bindings">

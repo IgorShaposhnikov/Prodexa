@@ -25,14 +25,14 @@
     let editorIndex = $state(-1);
     let packageText = $state("");
     let packageOpen = $state(false);
-    let jsonFile;
+    let jsonFile = $state();
     let columns = $state([]);
     let rows = $state([]);
     let catalog = $state({});
     let catalogWorker;
     let catalogStatus = $state("");
     let file = $state(null);
-    let fileInput;
+    let fileInput = $state();
     let dragDepth = $state(0);
     let columnFilter = $state("");
     let fileName = $state("");
@@ -401,7 +401,7 @@
                 <div class="section-heading"><span class="step">02</span><div><h2>Data source</h2><p>Identify the system that provided this file. The file stays selected when you change the source.</p></div></div>
                 <div class="flex flex-wrap items-end gap-2">
                     {#if sources.length}
-                    <label class="min-w-52 flex-1">Source<Select label="Data source" value={sourceId} options={[{value:"",label:"Choose a source"},...sources.map(item=>({value:item.id,label:item.name}))]} disabled={busy} onchange={selectSource}/></label>
+                    <label class="min-w-52 flex-1">Source<Select label="Data source" bind:value={() => sourceId, selectSource} options={[{value:"",label:"Choose a source"},...sources.map(item=>({value:item.id,label:item.name}))]} disabled={busy}/></label>
                     {:else}
                         <p class="muted flex-1">No sources registered yet. Create the first source or load a mapping JSON containing its source ID.</p>
                     {/if}
