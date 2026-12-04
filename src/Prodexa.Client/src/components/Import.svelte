@@ -2,7 +2,7 @@
     import { onMount } from "svelte";
     import { readResponse } from "../lib/api.js";
     import { readCsvSample } from "../lib/csv-sample.mjs";
-    import { normalizeMapping, readSourcePackage, signature } from "../lib/mapping.mjs";
+    import { normalizeMapping, readSourcePackage, signature, parseMappingJson } from "../lib/mapping.mjs";
     import DataTable from "./DataTable.svelte";
     import MappingEditor from "./MappingEditor.svelte";
     import Icon from "./Icon.svelte";
@@ -51,7 +51,7 @@
     let chosen = $derived(queue.map(id => available.find(item => item.id === id)).filter(Boolean));
 
     function notify(text, error = false) { message = text; failed = error; }
-    async function request(path, init = {}) { return readResponse(await fetch("/api/import" + path, init)); }
+    async function request(path, init = {}) { return readResponse(await fetch("/api/import" + path, init), path === "/mappings" ? parseMappingJson : JSON.parse); }
     function jsonRequest(body) { return { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) }; }
     async function action(callback) {
         if (busy) return;
@@ -258,7 +258,7 @@
         if (!sourceId || !chosen.length) throw new Error("Select at least one mapping for this source.");
         const dataset = datasetId.trim();
         if (!dataset || dataset.length > 100) throw new Error("Specify a stable dataset ID (1–100 characters).");
-        return { dataset, items:chosen.map(item => normalizeMapping(item,targets,sourceId,columns,true)) };
+        return { dataset, items:chosen.map(item => profiles.some(saved => saved.id === item.id) ? $state.snapshot(item) : normalizeMapping(item,targets,sourceId,columns,true)) };
     }
 
     async function validatePlan(plan) {
