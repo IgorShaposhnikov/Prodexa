@@ -324,6 +324,200 @@ namespace Prodexa.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Prodexa.Core.Objects.ObjectParameter", b =>
+                {
+                    b.Property<bool?>("BooleanValue")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("DateTimeValue")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal?>("NumberValue")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("ObjectId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("ObservedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ParameterId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("RelationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TextValue")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("ValueKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ObjectId", "ParameterId", "ObservedAt");
+
+                    b.HasIndex("ParameterId", "ValueKind");
+
+                    b.HasIndex("RelationId", "ObjectId");
+
+                    b.ToTable("object_parameters", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_object_parameters_value", "num_nonnulls(\"NumberValue\", \"TextValue\", \"BooleanValue\", \"DateTimeValue\") = 1 AND ((\"ValueKind\" = 'Number' AND \"NumberValue\" IS NOT NULL) OR (\"ValueKind\" = 'Text' AND \"TextValue\" IS NOT NULL) OR (\"ValueKind\" = 'Boolean' AND \"BooleanValue\" IS NOT NULL) OR (\"ValueKind\" = 'DateTime' AND \"DateTimeValue\" IS NOT NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.ObjectRelation", b =>
+                {
+                    b.Property<string>("FromObjectId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("RelationTypeId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ToObjectId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "FromObjectId");
+
+                    b.HasIndex("RelationTypeId");
+
+                    b.HasIndex("ToObjectId");
+
+                    b.HasIndex("FromObjectId", "RelationTypeId", "ToObjectId")
+                        .IsUnique();
+
+                    b.ToTable("object_relations", (string)null);
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.ObjectType", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("object_types", (string)null);
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.ParameterDefinition", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("UnitId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ValueKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "ValueKind");
+
+                    b.ToTable("parameter_definitions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_parameter_definitions_kind", "\"ValueKind\" IN ('Number', 'Text', 'Boolean', 'DateTime')");
+
+                            t.HasCheckConstraint("ck_parameter_definitions_unit", "\"UnitId\" IS NULL OR \"ValueKind\" = 'Number'");
+                        });
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.ProductionObject", b =>
+                {
+                    b.Property<string>("EquipmentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("MaterialLotId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("TypeId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TypeId");
+
+                    b.HasIndex("EquipmentId")
+                        .IsUnique();
+
+                    b.HasIndex("MaterialLotId")
+                        .IsUnique();
+
+                    b.ToTable("production_objects", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_production_objects_reference", "num_nonnulls(\"EquipmentId\", \"MaterialLotId\") <= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.RelationType", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("relation_types", (string)null);
+                });
+
             modelBuilder.Entity("Prodexa.Core.Production.Execution", b =>
                 {
                     b.Property<string>("Id")
@@ -616,6 +810,68 @@ namespace Prodexa.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
+            modelBuilder.Entity("Prodexa.Core.Objects.ProductionObject", b =>
+                {
+                    b.HasOne("Prodexa.Core.Objects.ObjectType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Prodexa.Core.Resources.Equipment", null)
+                        .WithMany()
+                        .HasForeignKey("EquipmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Prodexa.Core.Materials.MaterialLot", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialLotId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.ObjectRelation", b =>
+                {
+                    b.HasOne("Prodexa.Core.Objects.RelationType", null)
+                        .WithMany()
+                        .HasForeignKey("RelationTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Prodexa.Core.Objects.ProductionObject", null)
+                        .WithMany()
+                        .HasForeignKey("FromObjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Prodexa.Core.Objects.ProductionObject", null)
+                        .WithMany()
+                        .HasForeignKey("ToObjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Objects.ObjectParameter", b =>
+                {
+                    b.HasOne("Prodexa.Core.Objects.ProductionObject", null)
+                        .WithMany()
+                        .HasForeignKey("ObjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Prodexa.Core.Objects.ParameterDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("ParameterId", "ValueKind")
+                        .HasPrincipalKey("Id", "ValueKind")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Prodexa.Core.Objects.ObjectRelation", null)
+                        .WithMany()
+                        .HasForeignKey("RelationId", "ObjectId")
+                        .HasPrincipalKey("Id", "FromObjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
 #pragma warning restore 612, 618
         }
     }
