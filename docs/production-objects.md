@@ -33,7 +33,7 @@ A CSV mapping for coils with previously registered type `trace-coil` can use `ta
 }
 ```
 
-No industry-specific parser is required. An object can be referenced by a later relationship using the canonical identifier. Existing imports do not automatically create generic graph objects, nor do new revisions overwrite canonical objects; the current import contract is append-only with explicit references.
+No industry-specific parser is required. An object can be referenced by a later relationship using the canonical identifier. Legacy manufacturing imports do not automatically create generic graph objects. Importing ProductionObject and ObjectRelation records projects their canonical IDs into AGE within the relational transaction. New revisions do not overwrite canonical objects; the current import contract is append-only with explicit references.
 
 ## Read through the API
 
@@ -46,8 +46,9 @@ No industry-specific parser is required. An object can be referenced by a later 
 | GET /api/objects/{id} | One object |
 | GET /api/objects/{id}/relations | Incoming and outgoing relationships |
 | GET /api/objects/{id}/parameters | History, newest first; optional parameterId |
+| GET /api/objects/{id}/graph | AGE neighborhood, depth 0–5, direction outgoing/incoming/both, edge limit 1–500 |
 
-List endpoints accept offset (default 0) and limit (default 100, maximum 500). Unknown object IDs return 404. Search is a case-sensitive substring of the object ID or name. These are relational reads; multi-hop AGE traversal and transactional graph projection of imported objects are the next implementation stage.
+List endpoints accept offset (default 0) and limit (default 100, maximum 500). Unknown object IDs return 404. Search is a case-sensitive substring of the object ID or name. The catalog, direct relationships and parameter history are relational reads. The graph endpoint traverses AGE and resolves canonical metadata from PostgreSQL. See [graph storage](graph-storage.md) for the graph response and synchronization contract.
 
 ## Reproducible synthetic traceability example
 
@@ -55,8 +56,8 @@ Start the AppHost, then import the explicitly synthetic sample:
 
 ```powershell
 curl.exe -X POST "http://localhost:5080/api/import/records" -H "Content-Type: application/json" --data-binary "@samples/traceability-demo.json"
-curl.exe "http://localhost:5080/api/objects/TRACE-SHEET-01/relations"
+curl.exe "http://localhost:5080/api/objects/TRACE-SHEET-01/graph?depth=2&direction=outgoing"
 curl.exe "http://localhost:5080/api/objects/TRACE-BILLET-01/parameters"
 ```
 
-On a fresh database, the sample imports 21 records. Repeating the same request skips all 21. It creates four generic objects (heat, billet, sheet and casting machine), three directed relationships and four parameter observations. The billet's temperature history contains 1150.5 and 1200.25 degrees Celsius in descending time order. This is a controlled example, not an external industrial dataset.
+On a fresh database, the sample imports 21 records. Repeating the same request skips all 21. It creates four generic objects (heat, billet, sheet and casting machine), three directed relationships and four parameter observations. The billet's temperature history contains 1150.5 and 1200.25 degrees Celsius in descending time order. The graph query reaches the sheet, billet, heat and casting machine via three directed edges. This is a controlled example, not an external industrial dataset.

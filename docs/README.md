@@ -8,4 +8,4 @@ Prodexa currently runs as an ASP.NET Core modular monolith with PostgreSQL, EF C
 - [Apache AGE setup and graph integration checks](graph-storage.md)
 - [Generic production objects, imports and traceability example](production-objects.md)
 
-The implemented relational model supports the current analytical scenarios. The generic object model, typed parameter history, directed relationships and import/read APIs are implemented. Apache AGE installation, graph initialization and transaction checks are available; graph projection and public traversal remain open. The current prototype is intended for a trusted development environment.
+The implemented relational model supports the current analytical scenarios. The generic object model, typed parameter history, directed relationships and import/read APIs are implemented. Apache AGE is initialized at startup, existing objects are reconciled, and new objects and relationships are projected atomically with relational imports. The public graph endpoint supports bounded traversal; the interactive graph UI remains open. The current prototype is intended for a trusted development environment.
