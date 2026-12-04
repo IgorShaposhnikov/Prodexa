@@ -7,13 +7,9 @@ async function openImport(page) {
     await expect(page.getByText("API connected")).toBeVisible();
 }
 
-test("register source, drop CSV, configure with Bits UI, import and replay", async ({page}) => {
+test("drop CSV before source registration, configure with Bits UI, import and replay", async ({page}) => {
     const id = "ui-" + Date.now();
     await openImport(page);
-    await page.getByRole("button",{name:"+ Add",exact:true}).click();
-    await page.getByLabel("Source ID",{exact:true}).fill(id);
-    await page.getByLabel("Display name").fill(id);
-    await page.getByRole("button",{name:"Register source"}).click();
     const zone = page.getByRole("region",{name:"CSV file drop area"});
     const transfer = await page.evaluateHandle(id => {
         const data = new DataTransfer();
@@ -26,6 +22,16 @@ test("register source, drop CSV, configure with Bits UI, import and replay", asy
     await zone.dispatchEvent("drop",{dataTransfer:transfer});
     await transfer.dispose();
     await expect(page.getByText("1 columns · 1 sample rows · not uploaded")).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Source file",exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Import all",exact:true})).toHaveCount(0);
+    await page.locator("#dataset").fill(id + "-dataset");
+    await page.getByRole("button",{name:"+ Add",exact:true}).click();
+    await page.getByLabel("Source ID",{exact:true}).fill(id);
+    await page.getByLabel("Display name").fill(id);
+    await page.getByRole("button",{name:"Register source"}).click();
+    await expect(page.getByRole("heading",{name:"Source file · "+id})).toBeVisible();
+    await expect(page.getByText("1 columns · 1 sample rows · not uploaded")).toBeVisible();
+    await expect(page.locator("#dataset")).toHaveValue(id + "-dataset");
 
     await page.getByRole("button",{name:"+ New mapping",exact:true}).click();
     await page.locator("#profile-id").fill(id);
@@ -61,14 +67,16 @@ test("register source, drop CSV, configure with Bits UI, import and replay", asy
 
 test("source package runs two PIADE profiles in order and records both executions", async ({page}) => {
     await openImport(page);
-    await page.getByRole("button",{name:"Load example source package"}).click();
-    await expect(page.locator("#package-json")).toHaveValue(/piade-downtime-v2/);
-    await page.getByRole("button",{name:"Load profiles",exact:true}).click();
-    await expect(page.getByRole("heading",{name:"Source file · PIADE"})).toBeVisible();
     const dataset = "piade-browser-" + Date.now();
     await page.locator("#file").setInputFiles({name:"raw_data.csv",mimeType:"text/csv",buffer:Buffer.from("interval_start,equipment_ID,alarm,type,start,end,elapsed,pi,po,speed\n2020-01-01 11:21:28.907000+00:00,s_1,A_000,scheduled_downtime,1577877688.907,1577877751.957,63050,59916598,59517799,0\n2020-01-01 11:22:31.957000+00:00,s_1,A_000,idle,1577877751.957,1577877782.7970002,30840,59916598,59517799,0\n2020-01-01 14:18:44.317000+00:00,s_1,A_065,downtime,1577888324.3170002,1577888562.167,237850,59917286,59518470,0\n")});
     await expect(page.getByText("10 columns · 3 sample rows · not uploaded")).toBeVisible();
     await page.locator("#dataset").fill(dataset);
+    await page.getByRole("button",{name:"Load example source package"}).click();
+    await expect(page.locator("#package-json")).toHaveValue(/piade-downtime-v2/);
+    await page.getByRole("button",{name:"Load profiles",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Source file · PIADE"})).toBeVisible();
+    await expect(page.locator("#dataset")).toHaveValue(dataset);
+    await expect(page.getByText("10 columns · 3 sample rows · not uploaded")).toBeVisible();
     await expect(page.locator(".plan-row").first()).toContainText("Equipment");
     await expect(page.locator(".plan-row").last()).toContainText("Downtime");
     await page.getByRole("button",{name:"Import all"}).click();

@@ -4,9 +4,9 @@ Prodexa can map columns from an arbitrary CSV into a supported manufacturing mod
 
 ## CSV mapping workspace
 
-Start the AppHost and open http://localhost:5081/. In Data import, register or select a source. The source ID is the upstream identity namespace; it is not inferred from the filename. Existing namespaces from saved mappings and accepted source records are listed alongside explicit registrations.
+Start the AppHost and open http://localhost:5081/. In Data import, choose or drop a CSV first, then register or select its source. The file is read locally and remains selected when you switch sources or load a mapping package. The source ID is the upstream identity namespace; it is not inferred from the filename. Existing namespaces from saved mappings and accepted source records are listed alongside explicit registrations.
 
-Select a CSV, then select or create mapping profiles for that source. Use the separate Visual editor or JSON editor to configure one mapping, or Load mapping JSON to paste/upload a single mapping, an array of mappings, or a source package. A package contains `source: { id, name }` and an ordered `mappings` array. Each mapping must have the same sourceSystem. Profiles can be exported individually. Saved profiles are immutable; use Copy / edit with a new ID for changes.
+Select or create mapping profiles for that source. Use the separate Visual editor or JSON editor to configure one mapping, or Load mapping JSON to paste/upload a single mapping, an array of mappings, or a source package. A package contains `source: { id, name }` and an ordered `mappings` array. Each mapping must have the same sourceSystem. Profiles can be exported individually. Saved profiles are immutable; use Copy / edit with a new ID for changes.
 
 Select the mappings to execute and arrange them in dependency order. Validate all previews the first 20 consecutive rows without database writes. Import all validates the sample, saves drafts, and uploads the CSV once per selected profile in order. The first failed profile stops the plan; earlier committed batches remain. Use the original profile IDs, dataset ID and row order to replay the same dataset. The preview does not validate the entire file. The 75 MB file limit and 128 KiB preview limit are unchanged.
 
@@ -14,7 +14,7 @@ Import history records one server-side execution per CSV profile, including repl
 
 ## PIADE file from the intermediate defense
 
-In Data import, use Load example source package, inspect the JSON and select Load profiles. This registers PIADE if necessary and adds the two ordinary profiles to the import plan; it does not import data. Alternatively load [the package](../src/Prodexa.Client/public/examples/piade-source.json) via Load mapping JSON. Choose raw_data.csv, set the dataset ID to piade-full when replaying the defense dataset, then choose Validate all and Import all. Equipment must run before Downtime. The package uses the same piade-equipment-v1 and piade-downtime-v2 identifiers, offset timestamps, fractional Unix seconds and filters for both downtime categories. No source is inferred from the CSV.
+In Data import, choose raw_data.csv, then use Load example source package, inspect the JSON and select Load profiles. This registers PIADE if necessary and adds the two ordinary profiles to the import plan; it does not import data. Alternatively load [the package](../src/Prodexa.Client/public/examples/piade-source.json) via Load mapping JSON. Set the dataset ID to piade-full when replaying the defense dataset, then choose Validate all and Import all. Equipment must run before Downtime. The package uses the same piade-equipment-v1 and piade-downtime-v2 identifiers, offset timestamps, fractional Unix seconds and filters for both downtime categories. No source is inferred from the CSV.
 
 The full original file is not committed. Browser CI uses a small representative excerpt; full-file import performance is not established by this test.
 
