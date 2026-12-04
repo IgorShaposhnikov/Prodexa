@@ -39,11 +39,23 @@ builder.Services.AddControllers()
 var app = builder.Build();
 
 // Aspire enables schema initialization only for the local demo environment.
-if (app.Configuration.GetValue<bool>("Prodexa:MigrateOnStartup"))
+var migrateOnStartup = app.Configuration.GetValue<bool>("Prodexa:MigrateOnStartup");
+var initializeAge = app.Configuration.GetValue<bool>("Prodexa:InitializeAge");
+
+if (migrateOnStartup || initializeAge)
 {
     await using var scope = app.Services.CreateAsyncScope();
     var context = scope.ServiceProvider.GetRequiredService<ProdexaDbContext>();
-    await context.Database.MigrateAsync();
+
+    if (migrateOnStartup)
+    {
+        await context.Database.MigrateAsync();
+    }
+
+    if (initializeAge)
+    {
+        await AgeDatabase.InitializeAsync(context);
+    }
 }
 
 app.UseDefaultFiles();
