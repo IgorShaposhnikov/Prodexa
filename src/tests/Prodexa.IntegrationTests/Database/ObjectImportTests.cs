@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Prodexa.Core.Objects;
 using Prodexa.Importing.Models;
+using Prodexa.Objects.Models;
 using Xunit;
 
 namespace Prodexa.IntegrationTests.Database;
@@ -169,6 +170,12 @@ public sealed class ObjectImportTests(PostgreSqlFixture database)
         var item = await context.ProductionObjects.SingleAsync(item => item.Id == objectId);
         Assert.Equal(typeId, item.TypeId);
         Assert.Equal("Steel coil", item.Name);
+
+        var graph = await client.GetFromJsonAsync<ObjectGraph>($"/api/objects/{objectId}/graph");
+        Assert.NotNull(graph);
+        Assert.Equal(objectId, Assert.Single(graph.Objects).Id);
+        Assert.Empty(graph.Relations);
+        Assert.False(graph.Truncated);
     }
 
     /// <summary>
@@ -220,6 +227,7 @@ public sealed class ObjectImportTests(PostgreSqlFixture database)
     [InlineData("")]
     [InlineData("/parameters")]
     [InlineData("/relations")]
+    [InlineData("/graph")]
     public async Task ObjectQueries_ReturnNotFoundForUnknownObject(string path)
     {
         using var factory = CreateFactory();
@@ -283,6 +291,32 @@ public sealed class ObjectImportTests(PostgreSqlFixture database)
         var relations = await client.GetFromJsonAsync<List<ObjectRelation>>("/api/objects/TRACE-SHEET-01/relations");
         Assert.NotNull(relations);
         Assert.Equal("TRACE-BILLET-01", Assert.Single(relations).ToObjectId);
+
+        var graph = await client.GetFromJsonAsync<ObjectGraph>("/api/objects/TRACE-SHEET-01/graph?depth=2&direction=outgoing");
+        Assert.NotNull(graph);
+        Assert.False(graph.Truncated);
+        Assert.Equal("TRACE-SHEET-01", graph.RootId);
+        Assert.Equal(4, graph.Objects.Count);
+        Assert.Equal(3, graph.Relations.Count);
+        Assert.Contains(graph.Objects, item => item.Id == "TRACE-HEAT-01");
+        Assert.Contains(graph.Objects, item => item.Id == "TRACE-CASTER-01");
+
+        var direct = await client.GetFromJsonAsync<ObjectGraph>("/api/objects/TRACE-SHEET-01/graph?depth=1&direction=outgoing");
+        Assert.NotNull(direct);
+        Assert.Equal(2, direct.Objects.Count);
+        Assert.Single(direct.Relations);
+
+        var reverse = await client.GetFromJsonAsync<ObjectGraph>("/api/objects/TRACE-HEAT-01/graph?depth=2&direction=incoming");
+        Assert.NotNull(reverse);
+        Assert.Equal(3, reverse.Objects.Count);
+        Assert.Equal(2, reverse.Relations.Count);
+        Assert.DoesNotContain(reverse.Objects, item => item.Id == "TRACE-CASTER-01");
+
+        var bounded = await client.GetFromJsonAsync<ObjectGraph>("/api/objects/TRACE-SHEET-01/graph?depth=2&direction=outgoing&limit=1");
+        Assert.NotNull(bounded);
+        Assert.True(bounded.Truncated);
+        Assert.Equal(2, bounded.Objects.Count);
+        Assert.Single(bounded.Relations);
     }
 
     /// <summary>
