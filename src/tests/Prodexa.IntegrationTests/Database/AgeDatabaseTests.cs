@@ -105,12 +105,12 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
 
     /// <summary>
     /// Relational and graph writes share an EF Core transaction and roll back together.
-    /// A fixed write isolates transaction behavior from AGE prepared-write limitations.
+    /// Parameter values are bound rather than interpolated into Cypher.
     /// </summary>
     [Fact]
     public async Task Cypher_SharesRelationalTransaction()
     {
-        const string equipmentId = "EQ-AGE-ATOMIC-SMOKE";
+        var equipmentId = $"EQ-AGE-{Guid.NewGuid():N}";
 
         await using (var context = database.CreateContext())
         {
@@ -124,11 +124,14 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
             await AgeDatabase.PrepareSessionAsync(dbTransaction);
 
             await using var create = new NpgsqlCommand("""
-                SELECT result::text FROM ag_catalog.cypher('prodexa', $
-                    CREATE (n:AgeSmokeEquipment {id: 'EQ-AGE-ATOMIC-SMOKE'})
+                SELECT result::text FROM ag_catalog.cypher('prodexa', $$
+                    CREATE (n:AgeSmokeEquipment {id: $id})
                     RETURN n.id
-                $, $1) AS (result ag_catalog.agtype)
+                $$, $1) AS (result ag_catalog.agtype)
                 """, dbTransaction.Connection, dbTransaction);
+
+            create.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Unknown, Value = JsonSerializer.Serialize(new { id = equipmentId }) });
+            await create.PrepareAsync();
 
             Assert.Equal(equipmentId, Assert.IsType<string>(await create.ExecuteScalarAsync()));
             Assert.True(await context.Equipment.AsNoTracking().AnyAsync(item => item.Id == equipmentId));
@@ -144,7 +147,7 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
         await AgeDatabase.PrepareSessionAsync(verificationTransaction);
 
         await using var query = new NpgsqlCommand("""
-            SELECT result::text FROM ag_catalog.cypher('prodexa', $
+            SELECT result::text FROM ag_catalog.cypher('prodexa', $$
                 MATCH (n) WHERE n.id = $id
                 RETURN count(n)
             $, $1) AS (result ag_catalog.agtype)
