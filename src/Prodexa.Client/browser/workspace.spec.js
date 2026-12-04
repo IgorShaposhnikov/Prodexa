@@ -84,7 +84,7 @@ test("source package runs two PIADE profiles in order and records both execution
     await page.getByRole("button",{name:"Import all"}).click();
     await expect(page.getByText("Import completed for all selected mappings.")).toBeVisible();
     const results = page.locator("section").filter({has:page.getByRole("heading",{name:"Import results",exact:true})});
-    await expect(results.getByRole("row").filter({hasText:"PIADE machine downtime"})).toContainText("2");
+    await expect(results.getByRole("row",{name:"PIADE machine downtime 3 1 2 0 Completed"})).toBeVisible();
     await page.getByRole("button",{name:"Import all"}).click();
     await expect(page.getByText("Import completed for all selected mappings.")).toBeVisible();
     await expect(results.getByRole("row",{name:"PIADE machine downtime 3 1 0 2 Completed"})).toBeVisible();

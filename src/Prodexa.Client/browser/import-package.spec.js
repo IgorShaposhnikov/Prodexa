@@ -1,0 +1,80 @@
+import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+for (const method of ["paste", "file"]) {
+    test("JSON package via " + method + " loads, persists and replays through real API", async ({page}) => {
+        const source = "package-" + randomUUID();
+        const dataset = source;
+        const machine = source + "-machine";
+        const csv = "interval_start,equipment_ID,alarm,type,start,end,elapsed,pi,po,speed\n" +
+            "2020-01-01T00:00:00Z,"+machine+",A,scheduled_downtime,1577836800,1577836860.5,60500,0,0,0\n" +
+            "2020-01-01T00:02:00Z,"+machine+",A,idle,1577836920,1577836980,60000,0,0,0\n" +
+            "2020-01-01T00:03:00Z,"+machine+",B,downtime,1577836980,1577837040.5,60500,0,0,0\n";
+        await page.goto("/");
+        await page.getByRole("button",{name:"Data import",exact:true}).click();
+        await expect(page.getByText("API connected")).toBeVisible();
+        const response = await page.request.get("/examples/piade-source.json");
+        expect(response.ok()).toBeTruthy();
+        const pkg = await response.json();
+        pkg.source = {id:source,name:source};
+        for (const mapping of pkg.mappings) {
+            mapping.sourceSystem = source;
+            mapping.id = source + "-" + mapping.target;
+        }
+        const json = JSON.stringify(pkg);
+        await page.locator("#file").setInputFiles({name:"raw_data.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
+        await expect(page.getByText("10 columns · 3 sample rows · not uploaded")).toBeVisible();
+        await page.locator("#dataset").fill(dataset);
+        async function load() {
+            await page.getByRole("button",{name:"Load mapping JSON",exact:true}).first().click();
+            if (method === "file") {
+                await page.getByLabel("Choose mapping JSON file").setInputFiles({name:"package.json",mimeType:"application/json",buffer:Buffer.from(json)});
+            } else {
+                await page.locator("#package-json").fill(json);
+            }
+            await expect(page.locator("#package-json")).toHaveValue(json);
+            await page.getByRole("button",{name:"Load profiles",exact:true}).click();
+            await expect(page.locator("#message")).toContainText("2 mapping(s) loaded.");
+            await expect(page.getByRole("heading",{name:"Source file · "+source})).toBeVisible();
+            await expect(page.locator("#dataset")).toHaveValue(dataset);
+            await expect(page.locator(".plan-row")).toHaveCount(2);
+            await expect(page.locator(".plan-row").nth(0)).toContainText("Equipment");
+            await expect(page.locator(".plan-row").nth(1)).toContainText("Downtime");
+            for (const mapping of pkg.mappings) {
+                const row = page.getByRole("row").filter({has:page.getByText(mapping.id,{exact:true})});
+                await expect(row).toHaveCount(1);
+                await expect(row.getByRole("checkbox")).toBeChecked();
+            }
+        }
+        await load();
+        await load();
+        await page.getByRole("button",{name:"Validate all"}).click();
+        await expect(page.locator("#message")).toContainText("All selected mappings validated");
+        const results = page.locator("section").filter({has:page.getByRole("heading",{name:"Import results",exact:true})});
+        await page.getByRole("button",{name:"Import all"}).click();
+        await expect(page.locator("#message")).toHaveText("Import completed for all selected mappings.");
+        await expect(results.getByRole("row",{name:"PIADE equipment 3 0 1 2 Completed"})).toBeVisible();
+        await expect(results.getByRole("row",{name:"PIADE machine downtime 3 1 2 0 Completed"})).toBeVisible();
+        await page.reload();
+        await page.getByRole("button",{name:"Data import",exact:true}).click();
+        await expect(page.getByText("API connected")).toBeVisible();
+        await page.locator("#file").setInputFiles({name:"raw_data.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
+        await expect(page.getByText("10 columns · 3 sample rows · not uploaded")).toBeVisible();
+        await page.locator("#dataset").fill(dataset);
+        await load();
+        await page.getByRole("button",{name:"Import all"}).click();
+        await expect(page.locator("#message")).toHaveText("Import completed for all selected mappings.");
+        await expect(results.getByRole("row",{name:"PIADE equipment 3 0 0 3 Completed"})).toBeVisible();
+        await expect(results.getByRole("row",{name:"PIADE machine downtime 3 1 0 2 Completed"})).toBeVisible();
+        await page.getByRole("button",{name:"Import history",exact:true}).click();
+        await expect(page.getByRole("row").filter({hasText:dataset})).toHaveCount(4);
+        await page.getByRole("button",{name:"Analytics",exact:true}).click();
+        await page.getByLabel("Equipment ID").fill(machine);
+        await page.getByLabel("Period start (UTC)").fill("2020-01-01T00:00");
+        await page.getByLabel("Period end (UTC)").fill("2020-01-02T00:00");
+        await page.getByRole("button",{name:"Run report"}).click();
+        await expect(page.getByRole("heading",{name:"Report result"})).toBeVisible();
+        const report = await page.request.get("/api/equipment/"+machine+"/downtime?periodStart=2020-01-01T00:00:00Z&periodEnd=2020-01-02T00:00:00Z");
+        expect(report.ok()).toBeTruthy();
+    });
+}
