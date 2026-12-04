@@ -42,7 +42,7 @@ The preview endpoint accepts a mapping definition even **before** it has been sa
 }
 ```
 
-The server returns `rowsScanned`, `filteredRows` and `records` with canonical converted data. The sample must contain **1–20 rows**, and the request body is capped at **128 KiB**. The client should submit the **first consecutive data rows** if it wants row-number-derived preview IDs to match IDs created when the complete file is imported. A preview does not validate unseen rows.
+The server returns `rowsScanned`, `filteredRows` and `records` with converted data. For fields with an external identity binding, the preview includes `objectReferences` and the original converted external identifier; the canonical lookup is performed during import. The sample must contain **1–20 rows**, and the request body is capped at **128 KiB**. The client should submit the **first consecutive data rows** if it wants row-number-derived preview IDs to match IDs created when the complete file is imported. A preview does not validate unseen rows.
 
 ## JSON mapping format
 
@@ -102,6 +102,7 @@ Supported field expressions:
 - `convertTo` — explicit target type: `string`, `boolean`, `integer`, `decimal`, `enum`, or `datetime_utc`. It must match the destination property's type; otherwise it is inferred.
 - `equals` — only for boolean destination fields. The result is `true` when the CSV string exactly matches the given value.
 - `sourceFormat` — for timestamps only: `iso8601` (must include UTC offset), `utc_naive` (treat a timestamp without an offset as UTC), `unix_seconds`, or `unix_milliseconds`.
+- `referenceSourceSystem` — optional external object namespace for ObjectRelation.fromObjectId, ObjectRelation.toObjectId or ObjectParameter.objectId. The supplied string is looked up through an existing ObjectAlias during import. An unknown alias fails the current batch. See [cross-source identities](production-objects.md#cross-source-identities).
 - `filters` — include only rows whose values appear in the configured allowed list.
 
 Only one of `column`, `constant` or `generate` may be used per target field. All required fields must be mapped. Columns are case-sensitive. Invalid values, columns, target fields and enum names produce HTTP 400.

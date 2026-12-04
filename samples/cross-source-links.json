@@ -1,0 +1,20 @@
+{
+  "sourceSystem": "CROSS-MES",
+  "records": [
+    {
+      "recordType": "ObjectRelation",
+      "sourceRecordId": "CROSS-REL-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "CROSS-REL-01",
+        "relationTypeId": "cross-processed",
+        "fromObjectId": "B-007",
+        "toObjectId": "M-04"
+      },
+      "objectReferences": {
+        "fromObjectId": "CROSS-MES",
+        "toObjectId": "CROSS-MES"
+      }
+    }
+  ]
+}

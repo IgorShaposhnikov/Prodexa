@@ -1,0 +1,31 @@
+{
+  "id": "cross-erp-temperature-v1",
+  "name": "Cross-source ERP observations",
+  "sourceSystem": "CROSS-ERP",
+  "target": "ObjectParameter",
+  "sourceRecordIdColumn": "reading_id",
+  "fields": {
+    "id": {
+      "column": "reading_id"
+    },
+    "objectId": {
+      "column": "lot_no",
+      "referenceSourceSystem": "CROSS-ERP"
+    },
+    "parameterId": {
+      "constant": "cross-temperature"
+    },
+    "valueKind": {
+      "constant": "Number"
+    },
+    "observedAt": {
+      "column": "measured_at",
+      "convertTo": "datetime_utc",
+      "sourceFormat": "iso8601"
+    },
+    "numberValue": {
+      "column": "temperature_c",
+      "convertTo": "decimal"
+    }
+  }
+}

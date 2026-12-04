@@ -1,0 +1,96 @@
+{
+  "sourceSystem": "CROSS-CATALOG",
+  "records": [
+    {
+      "recordType": "ObjectType",
+      "sourceRecordId": "cross-billet",
+      "sourceRevision": "1",
+      "data": {
+        "id": "cross-billet",
+        "name": "Billet"
+      }
+    },
+    {
+      "recordType": "ObjectType",
+      "sourceRecordId": "cross-machine",
+      "sourceRevision": "1",
+      "data": {
+        "id": "cross-machine",
+        "name": "Machine"
+      }
+    },
+    {
+      "recordType": "RelationType",
+      "sourceRecordId": "cross-processed",
+      "sourceRevision": "1",
+      "data": {
+        "id": "cross-processed",
+        "name": "Processed on"
+      }
+    },
+    {
+      "recordType": "ParameterDefinition",
+      "sourceRecordId": "cross-temperature",
+      "sourceRevision": "1",
+      "data": {
+        "id": "cross-temperature",
+        "name": "Temperature",
+        "valueKind": "Number",
+        "unitId": "degC"
+      }
+    },
+    {
+      "recordType": "ProductionObject",
+      "sourceRecordId": "CROSS-BILLET-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "CROSS-BILLET-01",
+        "typeId": "cross-billet",
+        "name": "Billet 01"
+      }
+    },
+    {
+      "recordType": "ProductionObject",
+      "sourceRecordId": "CROSS-MACHINE-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "CROSS-MACHINE-01",
+        "typeId": "cross-machine",
+        "name": "Casting machine 01"
+      }
+    },
+    {
+      "recordType": "ObjectAlias",
+      "sourceRecordId": "cross-alias-mes",
+      "sourceRevision": "1",
+      "data": {
+        "id": "cross-alias-mes",
+        "sourceSystem": "CROSS-MES",
+        "externalId": "B-007",
+        "objectId": "CROSS-BILLET-01"
+      }
+    },
+    {
+      "recordType": "ObjectAlias",
+      "sourceRecordId": "cross-alias-erp",
+      "sourceRevision": "1",
+      "data": {
+        "id": "cross-alias-erp",
+        "sourceSystem": "CROSS-ERP",
+        "externalId": "LOT-9001",
+        "objectId": "CROSS-BILLET-01"
+      }
+    },
+    {
+      "recordType": "ObjectAlias",
+      "sourceRecordId": "cross-alias-machine",
+      "sourceRevision": "1",
+      "data": {
+        "id": "cross-alias-machine",
+        "sourceSystem": "CROSS-MES",
+        "externalId": "M-04",
+        "objectId": "CROSS-MACHINE-01"
+      }
+    }
+  ]
+}

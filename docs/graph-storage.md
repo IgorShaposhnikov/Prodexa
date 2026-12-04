@@ -55,6 +55,6 @@ Depth defaults to 2 and accepts 0 through 5; direction defaults to both and acce
 
 A standalone API deployment must initialize AGE after migrations before importing generic objects or using graph endpoints. Set `Prodexa:InitializeAge` explicitly on the initialization process or provision the graph beforehand. The existing local setup is not suitable for public access without authentication.
 
-The interactive graph UI, cross-source identity aliases and graph performance testing on large external datasets are still to be implemented.
+External aliases are resolved to canonical object IDs before projection; aliases themselves are stored only in the relational model. The interactive graph UI and graph performance testing on large external datasets are still to be implemented.
 
 References: [Apache AGE setup](https://age.apache.org/age-manual/master/intro/setup.html), [prepared statements](https://age.apache.org/age-manual/master/advanced/prepared_statements.html), [official Docker images](https://hub.docker.com/r/apache/age/tags).

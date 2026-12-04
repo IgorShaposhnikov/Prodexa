@@ -208,6 +208,76 @@ public sealed class ObjectAliasTests(PostgreSqlFixture database)
     }
 
     /// <summary>
+    /// The committed example joins MES links with ERP CSV observations and safely replays both sources.
+    /// </summary>
+    [Fact]
+    public async Task CrossSourceSample_CombinesGraphAndMeasurementHistory()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        foreach (var name in new[] { "cross-source-catalog.json", "cross-source-links.json" })
+        {
+            var json = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, name));
+            var batch = JsonSerializer.Deserialize<ImportBatchRequest>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.NotNull(batch);
+
+            var imported = await client.PostAsJsonAsync("/api/import/records", batch);
+            Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+
+            var replay = await client.PostAsJsonAsync("/api/import/records", batch);
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            var result = await replay.Content.ReadFromJsonAsync<ImportBatchResult>();
+            Assert.NotNull(result);
+            Assert.Equal(0, result.ImportedCount);
+            Assert.Equal(batch.Records.Count, result.SkippedCount);
+        }
+
+        var mappingJson = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "cross-source-temperature-mapping.json"));
+        using var mapping = new StringContent(mappingJson, Encoding.UTF8, "application/json");
+        var created = await client.PostAsync("/api/import/mappings", mapping);
+        Assert.True(created.StatusCode is HttpStatusCode.Created or HttpStatusCode.Conflict);
+
+        var bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "cross-source-temperature.csv"));
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var file = new MultipartFormDataContent();
+            file.Add(new ByteArrayContent(bytes), "file", "cross-source-temperature.csv");
+
+            var imported = await client.PostAsync("/api/import/mappings/cross-erp-temperature-v1/import?datasetId=cross-temperature", file);
+            Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+            var result = await imported.Content.ReadFromJsonAsync<CsvMappingImportResult>();
+            Assert.NotNull(result);
+            Assert.Equal(2, result.ImportedCount + result.SkippedCount);
+
+            if (attempt == 1)
+            {
+                Assert.Equal(0, result.ImportedCount);
+                Assert.Equal(2, result.SkippedCount);
+            }
+        }
+
+        var mes = await client.GetFromJsonAsync<ProductionObject>("/api/object-aliases/resolve?sourceSystem=CROSS-MES&externalId=B-007");
+        var erp = await client.GetFromJsonAsync<ProductionObject>("/api/object-aliases/resolve?sourceSystem=CROSS-ERP&externalId=LOT-9001");
+        Assert.NotNull(mes);
+        Assert.NotNull(erp);
+        Assert.Equal("CROSS-BILLET-01", mes.Id);
+        Assert.Equal(mes.Id, erp.Id);
+
+        var graph = await client.GetFromJsonAsync<ObjectGraph>("/api/objects/CROSS-BILLET-01/graph");
+        Assert.NotNull(graph);
+        Assert.Equal(2, graph.Objects.Count);
+        Assert.Equal("CROSS-MACHINE-01", Assert.Single(graph.Relations).ToObjectId);
+
+        var history = await client.GetFromJsonAsync<List<ObjectParameter>>("/api/objects/CROSS-BILLET-01/parameters");
+        Assert.NotNull(history);
+        Assert.Equal(2, history.Count);
+        Assert.Equal(1150.5m, history[0].NumberValue);
+        Assert.Equal(1200.25m, history[1].NumberValue);
+    }
+
+    /// <summary>
     /// Registers two canonical objects and independent MES and ERP identities.
     /// </summary>
     private static async Task<Sample> SeedAsync(HttpClient client)
