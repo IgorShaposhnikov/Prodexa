@@ -20,5 +20,6 @@ public sealed class ModuleInitializer
         services.AddSingleton<CsvTargetCatalog>();
         services.AddSingleton<CsvMappingEngine>();
         services.AddScoped<CsvMappingService>();
+        services.AddScoped<ImportWorkspaceService>();
     }
 }

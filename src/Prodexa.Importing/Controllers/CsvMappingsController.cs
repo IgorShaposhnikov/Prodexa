@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Prodexa.Importing.Models;
 using Prodexa.Importing.Services;
 
@@ -10,7 +11,7 @@ namespace Prodexa.Importing.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/import")]
-public sealed class CsvMappingsController(CsvTargetCatalog catalog, CsvMappingService mappings) : ControllerBase
+public sealed class CsvMappingsController(CsvTargetCatalog catalog, CsvMappingService mappings, ImportWorkspaceService workspace, ILogger<CsvMappingsController> logger) : ControllerBase
 {
     /// <summary>
     /// Lists supported destination models and their bindable fields.
@@ -106,22 +107,52 @@ public sealed class CsvMappingsController(CsvTargetCatalog catalog, CsvMappingSe
         }
 
         string? path = null;
+        string? runId = null;
+        CsvMappingImportResult? result = null;
+        string? error = null;
 
         try
         {
+            runId = await workspace.StartAsync(profile, datasetId, file.FileName, cancellationToken);
             path = await CopyUploadAsync(file, cancellationToken);
-            return Ok(await mappings.ImportAsync(profile, datasetId, path, cancellationToken));
+            result = await mappings.ImportAsync(profile, datasetId, path, cancellationToken);
+            return Ok(result);
         }
         catch (ImportValidationException exception)
         {
+            error = exception.Message;
             return BadRequest(exception.Message);
         }
         catch (ImportConflictException exception)
         {
+            error = exception.Message;
             return Conflict(exception.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            error = "Import cancelled; earlier batches may have committed.";
+            throw;
+        }
+        catch (Exception)
+        {
+            error = "Server error; earlier batches may have committed. See API logs.";
+            throw;
         }
         finally
         {
+            if (runId is not null)
+            {
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await workspace.FinishAsync(runId, result, error, timeout.Token);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, "Could not record CSV import outcome for {RunId}", runId);
+                }
+            }
+
             if (path is not null)
             {
                 System.IO.File.Delete(path);

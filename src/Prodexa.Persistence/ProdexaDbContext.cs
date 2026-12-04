@@ -120,6 +120,16 @@ public sealed class ProdexaDbContext : DbContext
     /// </summary>
     public DbSet<ObjectAlias> ObjectAliases { get; set; } = null!;
 
+    /// <summary>
+    /// Explicitly registered source namespaces.
+    /// </summary>
+    public DbSet<ImportSource> ImportSources { get; set; } = null!;
+
+    /// <summary>
+    /// CSV import execution history.
+    /// </summary>
+    public DbSet<CsvImportRun> CsvImportRuns { get; set; } = null!;
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // PostgreSQL timestamptz stores instants, not the original source offsets.
