@@ -248,6 +248,44 @@ public sealed class ObjectImportTests(PostgreSqlFixture database)
     }
 
     /// <summary>
+    /// The committed traceability sample imports and can be replayed without duplicating observations.
+    /// </summary>
+    [Fact]
+    public async Task TraceabilitySample_ImportsAndExposesExpectedHistory()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+        var json = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "traceability-demo.json"));
+
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        var response = await client.PostAsync("/api/import/records", content);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<ImportBatchResult>();
+        Assert.NotNull(result);
+        Assert.Equal(21, result.ImportedCount + result.SkippedCount);
+
+        using var replayContent = new StringContent(json, Encoding.UTF8, "application/json");
+        var replayResponse = await client.PostAsync("/api/import/records", replayContent);
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+
+        var replay = await replayResponse.Content.ReadFromJsonAsync<ImportBatchResult>();
+        Assert.NotNull(replay);
+        Assert.Equal(0, replay.ImportedCount);
+        Assert.Equal(21, replay.SkippedCount);
+
+        var history = await client.GetFromJsonAsync<List<ObjectParameter>>("/api/objects/TRACE-BILLET-01/parameters");
+        Assert.NotNull(history);
+        Assert.Equal(2, history.Count);
+        Assert.Equal(1150.5m, history[0].NumberValue);
+        Assert.Equal(1200.25m, history[1].NumberValue);
+
+        var relations = await client.GetFromJsonAsync<List<ObjectRelation>>("/api/objects/TRACE-SHEET-01/relations");
+        Assert.NotNull(relations);
+        Assert.Equal("TRACE-BILLET-01", Assert.Single(relations).ToObjectId);
+    }
+
+    /// <summary>
     /// Builds an import record with its external source identity.
     /// </summary>
     private static ImportRecordRequest Record(string type, string id, object data)

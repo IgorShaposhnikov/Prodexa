@@ -38,7 +38,7 @@ Running the script again is safe: unchanged source revisions are skipped. To use
 
 ## Architecture
 
-`Prodexa.API` hosts an ASP.NET Core modular monolith. Production, Equipment, Materials and Importing are independently registered modules with their own controllers and services. `Prodexa.Core` contains manufacturing models; `Prodexa.Persistence` handles EF Core mappings and PostgreSQL migrations. `Prodexa.AppHost` orchestrates the API and its development database.
+`Prodexa.API` hosts an ASP.NET Core modular monolith. Production, Equipment, Materials, Objects and Importing are independently registered modules with their own controllers and services. `Prodexa.Core` contains manufacturing models; `Prodexa.Persistence` handles EF Core mappings and PostgreSQL migrations. `Prodexa.AppHost` orchestrates the API and its development database.
 
 ## Development
 
@@ -54,4 +54,4 @@ See [import formats](docs/importing.md) for the supported JSON and CSV schemas, 
 
 The equipment report exposes total, planned and unplanned downtime separately. Each duration is the union of the relevant intervals clipped to the reporting window. Planned and unplanned durations can overlap, so their sum may exceed total downtime. Availability is the fraction of the full reporting window not covered by any recorded downtime; it is not an OEE metric or a measure of scheduled production time.
 
-Apache AGE initialization is implemented on the graph-enabled branch; the generic object model and graph-backed business operations remain to be implemented. The existing manufacturing scenarios continue to use relational PostgreSQL storage.
+The [generic production object model](docs/production-objects.md) supports data-defined types, directed relationships, typed parameter observations, JSON/CSV imports and read endpoints. Apache AGE initialization and transactional smoke tests are implemented; production graph projection and multi-hop public queries are not yet connected to the object model. The existing manufacturing scenarios continue to use relational PostgreSQL storage.

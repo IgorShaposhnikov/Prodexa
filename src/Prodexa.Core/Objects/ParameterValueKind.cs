@@ -1,8 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace Prodexa.Core.Objects;
 
 /// <summary>
 /// Supported scalar types of production parameter observations.
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ParameterValueKind>))]
 public enum ParameterValueKind
 {
     /// <summary>

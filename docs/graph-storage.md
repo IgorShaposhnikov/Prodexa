@@ -31,7 +31,7 @@ dotnet test src/tests/Prodexa.IntegrationTests/Prodexa.IntegrationTests.csproj -
 
 Run the complete integration suite without the filter to check the existing relational functionality. The test database is disposable; stop the test container with `docker stop prodexa-age-test` when finished.
 
-The AGE tests cover repeated initialization, graph visibility from another connection, a parameterized two-hop traversal, a missing endpoint, and rollback of graph writes. They do not yet verify production object synchronization or a public graph API.
+The AGE tests cover repeated initialization, graph visibility from another connection, a parameterized two-hop traversal, a missing endpoint, rollback of graph writes, and atomic rollback of a shared EF Core and AGE transaction. They do not yet verify production object synchronization or a public graph API.
 
 ## Storage boundary
 
@@ -39,7 +39,7 @@ The AGE tests cover repeated initialization, graph visibility from another conne
 - AGE will support traversals of production objects and their relationships.
 - Each graph transaction must prepare its session with `AgeDatabase.PrepareSessionAsync`. The search path is transaction-local so relational commands outside the transaction keep their normal configuration.
 - Cypher statements must use fixed query templates and bound values; do not accept raw Cypher from clients or interpolate user-supplied values into query text.
-- Define identity, relation semantics, parameter history and synchronization before adding graph projections. A graph write must not independently commit if it belongs to a relational transaction.
-- The generic object model, import targets, graph API and UI are not implemented by this infrastructure change.
+- Use the [generic object model](production-objects.md) as the canonical relational representation; establish synchronization before adding graph projections. A graph write must not independently commit if it belongs to a relational transaction.
+- Generic object import and relational read endpoints are implemented. The AGE projection, graph traversal API and graph UI remain open.
 
 References: [Apache AGE setup](https://age.apache.org/age-manual/master/intro/setup.html), [prepared statements](https://age.apache.org/age-manual/master/advanced/prepared_statements.html), [official Docker images](https://hub.docker.com/r/apache/age/tags).

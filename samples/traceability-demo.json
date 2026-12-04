@@ -1,0 +1,226 @@
+{
+  "sourceSystem": "TRACEABILITY-DEMO",
+  "records": [
+    {
+      "recordType": "ObjectType",
+      "sourceRecordId": "trace-heat",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-heat",
+        "name": "Heat"
+      }
+    },
+    {
+      "recordType": "ObjectType",
+      "sourceRecordId": "trace-billet",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-billet",
+        "name": "Billet"
+      }
+    },
+    {
+      "recordType": "ObjectType",
+      "sourceRecordId": "trace-sheet",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-sheet",
+        "name": "Sheet"
+      }
+    },
+    {
+      "recordType": "ObjectType",
+      "sourceRecordId": "trace-machine",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-machine",
+        "name": "Casting machine"
+      }
+    },
+    {
+      "recordType": "RelationType",
+      "sourceRecordId": "trace-derived",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-derived",
+        "name": "Derived from"
+      }
+    },
+    {
+      "recordType": "RelationType",
+      "sourceRecordId": "trace-processed",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-processed",
+        "name": "Processed on"
+      }
+    },
+    {
+      "recordType": "ParameterDefinition",
+      "sourceRecordId": "trace-temperature",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-temperature",
+        "name": "Temperature",
+        "valueKind": "Number",
+        "unitId": "degC"
+      }
+    },
+    {
+      "recordType": "ParameterDefinition",
+      "sourceRecordId": "trace-grade",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-grade",
+        "name": "Steel grade",
+        "valueKind": "Text"
+      }
+    },
+    {
+      "recordType": "ParameterDefinition",
+      "sourceRecordId": "trace-inspected",
+      "sourceRevision": "1",
+      "data": {
+        "id": "trace-inspected",
+        "name": "Inspection passed",
+        "valueKind": "Boolean"
+      }
+    },
+    {
+      "recordType": "Equipment",
+      "sourceRecordId": "TRACE-MACHINE-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-MACHINE-01"
+      }
+    },
+    {
+      "recordType": "ProductionObject",
+      "sourceRecordId": "TRACE-HEAT-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-HEAT-01",
+        "typeId": "trace-heat",
+        "name": "Heat 01"
+      }
+    },
+    {
+      "recordType": "ProductionObject",
+      "sourceRecordId": "TRACE-BILLET-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-BILLET-01",
+        "typeId": "trace-billet",
+        "name": "Billet 01"
+      }
+    },
+    {
+      "recordType": "ProductionObject",
+      "sourceRecordId": "TRACE-SHEET-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-SHEET-01",
+        "typeId": "trace-sheet",
+        "name": "Sheet 01"
+      }
+    },
+    {
+      "recordType": "ProductionObject",
+      "sourceRecordId": "TRACE-CASTER-01",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-CASTER-01",
+        "typeId": "trace-machine",
+        "name": "Casting machine 01",
+        "equipmentId": "TRACE-MACHINE-01"
+      }
+    },
+    {
+      "recordType": "ObjectRelation",
+      "sourceRecordId": "TRACE-R1",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-R1",
+        "relationTypeId": "trace-derived",
+        "fromObjectId": "TRACE-BILLET-01",
+        "toObjectId": "TRACE-HEAT-01"
+      }
+    },
+    {
+      "recordType": "ObjectRelation",
+      "sourceRecordId": "TRACE-R2",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-R2",
+        "relationTypeId": "trace-derived",
+        "fromObjectId": "TRACE-SHEET-01",
+        "toObjectId": "TRACE-BILLET-01"
+      }
+    },
+    {
+      "recordType": "ObjectRelation",
+      "sourceRecordId": "TRACE-R3",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-R3",
+        "relationTypeId": "trace-processed",
+        "fromObjectId": "TRACE-BILLET-01",
+        "toObjectId": "TRACE-CASTER-01"
+      }
+    },
+    {
+      "recordType": "ObjectParameter",
+      "sourceRecordId": "TRACE-P1",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-P1",
+        "objectId": "TRACE-BILLET-01",
+        "parameterId": "trace-temperature",
+        "relationId": "TRACE-R3",
+        "valueKind": "Number",
+        "observedAt": "2026-11-01T10:00:00Z",
+        "numberValue": 1200.25
+      }
+    },
+    {
+      "recordType": "ObjectParameter",
+      "sourceRecordId": "TRACE-P2",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-P2",
+        "objectId": "TRACE-BILLET-01",
+        "parameterId": "trace-temperature",
+        "relationId": "TRACE-R3",
+        "valueKind": "Number",
+        "observedAt": "2026-11-01T10:05:00Z",
+        "numberValue": 1150.5
+      }
+    },
+    {
+      "recordType": "ObjectParameter",
+      "sourceRecordId": "TRACE-P3",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-P3",
+        "objectId": "TRACE-HEAT-01",
+        "parameterId": "trace-grade",
+        "valueKind": "Text",
+        "observedAt": "2026-11-01T09:00:00Z",
+        "textValue": "S235"
+      }
+    },
+    {
+      "recordType": "ObjectParameter",
+      "sourceRecordId": "TRACE-P4",
+      "sourceRevision": "1",
+      "data": {
+        "id": "TRACE-P4",
+        "objectId": "TRACE-SHEET-01",
+        "parameterId": "trace-inspected",
+        "valueKind": "Boolean",
+        "observedAt": "2026-11-01T11:00:00Z",
+        "booleanValue": true
+      }
+    }
+  ]
+}

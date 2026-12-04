@@ -20,5 +20,6 @@
 
   <ItemGroup>
     <None Include="../../../samples/demo-batch.json" Link="demo-batch.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../samples/traceability-demo.json" Link="traceability-demo.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
