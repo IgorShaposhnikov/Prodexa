@@ -31,8 +31,15 @@ test("one column can feed two entities, generated values and filters survive gro
 });
 
 test("incomplete, duplicate and invalid assignments are rejected", () => {
-    assert.throws(()=>compileColumns(rows.filter(row=>row.mode!=="generate"),groups,targets,columns,"MES"),/Downtime: Required field id/);
+    assert.throws(()=>compileColumns(rows.filter(row=>row.field!=="equipmentId"),groups,targets,columns,"MES"),/Downtime: Required field equipmentId/);
     assert.throws(()=>compileColumns([...rows,rows[0]],groups,targets,columns,"MES"),/Duplicate destination/);
     assert.throws(()=>compileColumns(rows,groups,targets,columns,""),/source/);
     assert.throws(()=>compileColumns([{...rows[0],field:"unknown"}],groups,targets,columns,"MES"),/destination field/);
+});
+
+test("unmapped required own ID is generated, explicit equipment ID is preserved", () => {
+    const [equipment,downtime] = compileColumns(rows.filter(row=>row.mode!=="generate"),groups,targets,columns,"MES");
+    assert.equal(equipment.fields.id.column,"machine");
+    assert.equal(downtime.fields.id.generate,"stable_id");
+    assert.equal(downtime.fields.equipmentId.column,"machine");
 });

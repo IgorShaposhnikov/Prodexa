@@ -1,6 +1,6 @@
 <script>
     import Select from "./Select.svelte";
-    import { compileColumns } from "../lib/column-mapping.mjs";
+    import { compileColumns, automaticId } from "../lib/column-mapping.mjs";
     import { supportsReference } from "../lib/mapping.mjs";
     import { untrack } from "svelte";
 
@@ -51,8 +51,12 @@
     }
 
     function missing(target) {
-        return (targets.find(item => item.target === target)?.fields || []).filter(field => field.required &&
+        return (targets.find(item => item.target === target)?.fields || []).filter(field => field.required && !automaticId(field) &&
             !assignments.some(row => row.target === target && row.field === field.name)).map(field => field.name);
+    }
+
+    function hasAutomaticId(target) {
+        return targets.find(item => item.target === target)?.fields.some(field => automaticId(field) && !assignments.some(row => row.target === target && row.field === field.name));
     }
 
     function suggestedId(target) {
@@ -105,6 +109,7 @@
         {#if group}
             <details open class="mapping-settings">
                 <summary>{target} profile settings {#if missing(target).length}<span class="mapping-missing"> · Missing: {missing(target).join(", ")}</span>{:else}<span class="text-brand"> · Required fields mapped</span>{/if}</summary>
+                {#if hasAutomaticId(target)}<p class="text-brand mt-2">ID will be generated automatically (stable ID).</p>{/if}
                 <div class="fields-grid">
                     <label>Profile ID<input bind:value={group.id} placeholder={suggestedId(target)} maxlength="100" {disabled}></label>
                     <label>Profile name<input bind:value={group.name} maxlength="200" {disabled}></label>
@@ -119,7 +124,7 @@
         {/if}
     {/each}
     {#if error}<p class="error mt-3" role="alert">{error}</p>{/if}
-    {#if !sourceId}<p class="notice mt-3">Choose or register a source to add mappings to the import plan. You can configure the columns now.</p>{/if}
+    {#if !sourceId}<p class="notice mt-3">Source required: register or select a data source above before adding mappings to the import plan.</p>{/if}
     <div class="actions"><button class="primary" onclick={accept} disabled={disabled || !sourceId || !activeTargets.length}>Add to import plan</button></div>
     <p class="footnote">Checks required fields and duplicate destinations. Use Validate all to verify conversions against the CSV sample before importing.</p>
 </section>

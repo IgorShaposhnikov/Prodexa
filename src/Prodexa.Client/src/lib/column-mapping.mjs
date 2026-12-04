@@ -1,5 +1,10 @@
 import { buildMapping, fieldState } from "./mapping.mjs";
 
+// Only an entity's own required string ID can be synthesized implicitly.
+export function automaticId(field) {
+    return field.required && field.name === "id" && field.convertTo === "string";
+}
+
 // Convert source-first assignments into the existing one-profile-per-target contract.
 export function compileColumns(assignments, groups, targets, columns, sourceId) {
     if (!sourceId.trim()) throw new Error("Choose or register the data source.");
@@ -25,6 +30,11 @@ export function compileColumns(assignments, groups, targets, columns, sourceId) 
         if (!group) throw new Error("Missing profile settings for " + target);
         const definition = targets.find(item => item.target === target);
         try {
+            for (const field of definition.fields) {
+                if (automaticId(field) && !fields.has(field.name)) {
+                    fields.set(field.name, { ...fieldState(field), mode: "generate" });
+                }
+            }
             const mapping = buildMapping({ ...group, target, sourceSystem: sourceId }, definition.fields,
                 Object.fromEntries(fields), group.filters || [], columns, true, true);
             if (ids.has(mapping.id)) throw new Error("Profile IDs must be unique.");
