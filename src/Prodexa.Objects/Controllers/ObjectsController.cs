@@ -77,6 +77,43 @@ public sealed class ObjectsController(ObjectQueryService objects, ObjectGraphSer
     }
 
     /// <summary>
+    /// Resolves an explicitly registered external identity without guessing from object names.
+    /// </summary>
+    [HttpGet("object-aliases/resolve")]
+    public async Task<ActionResult<ProductionObject>> ResolveObject([FromQuery] string sourceSystem, [FromQuery] string externalId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sourceSystem) || sourceSystem.Length > 100
+            || string.IsNullOrWhiteSpace(externalId) || externalId.Length > 100)
+        {
+            return BadRequest("Specify a source namespace and external identifier of 1 to 100 characters.");
+        }
+
+        var item = await objects.ResolveObjectAsync(sourceSystem, externalId, cancellationToken);
+
+        if (item is null)
+            return NotFound();
+
+        return Ok(item);
+    }
+
+    /// <summary>
+    /// Lists the external identities registered for a canonical object.
+    /// </summary>
+    [HttpGet("objects/{id}/aliases")]
+    public async Task<ActionResult<List<ObjectAlias>>> GetAliases(string id, [FromQuery] int offset = 0, [FromQuery] int limit = 100, CancellationToken cancellationToken = default)
+    {
+        if (!IsValidPage(offset, limit))
+            return BadRequest("Specify offset >= 0 and limit between 1 and 500.");
+
+        var aliases = await objects.GetAliasesAsync(id, offset, limit, cancellationToken);
+
+        if (aliases is null)
+            return NotFound();
+
+        return Ok(aliases);
+    }
+
+    /// <summary>
     /// Returns the incoming and outgoing links of a registered object.
     /// </summary>
     [HttpGet("objects/{id}/relations")]

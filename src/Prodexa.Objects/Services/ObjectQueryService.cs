@@ -65,6 +65,34 @@ public sealed class ObjectQueryService(ProdexaDbContext context)
     }
 
     /// <summary>
+    /// Resolves a registered external identity to its canonical object.
+    /// </summary>
+    public async Task<ProductionObject?> ResolveObjectAsync(string sourceSystem, string externalId, CancellationToken cancellationToken)
+    {
+        var objectId = await context.ObjectAliases.AsNoTracking()
+            .Where(item => item.SourceSystem == sourceSystem && item.ExternalId == externalId)
+            .Select(item => item.ObjectId).SingleOrDefaultAsync(cancellationToken);
+
+        if (objectId is null)
+            return null;
+
+        return await GetObjectAsync(objectId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Returns external identities of a known object in stable order.
+    /// </summary>
+    public async Task<List<ObjectAlias>?> GetAliasesAsync(string id, int offset, int limit, CancellationToken cancellationToken)
+    {
+        if (!await context.ProductionObjects.AnyAsync(item => item.Id == id, cancellationToken))
+            return null;
+
+        return await context.ObjectAliases.AsNoTracking().Where(item => item.ObjectId == id)
+            .OrderBy(item => item.SourceSystem).ThenBy(item => item.ExternalId)
+            .Skip(offset).Take(limit).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Retrieves an object's incoming and outgoing directed relationships.
     /// </summary>
     public async Task<List<ObjectRelation>?> GetRelationsAsync(string id, int offset, int limit, CancellationToken cancellationToken)

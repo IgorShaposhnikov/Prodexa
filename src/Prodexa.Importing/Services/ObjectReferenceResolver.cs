@@ -32,8 +32,18 @@ internal sealed class ObjectReferenceResolver(ProdexaDbContext context)
     /// </summary>
     public static void Validate(ImportRecordRequest record)
     {
-        if (record.ObjectReferences is null)
+        if (record.ObjectReferences is not { Count: > 0 })
             return;
+
+        var fields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var property in record.Data.EnumerateObject())
+        {
+            if (!fields.Add(property.Name))
+            {
+                throw new ImportValidationException("Data with external references must not contain duplicate property names.");
+            }
+        }
 
         foreach (var (field, sourceSystem) in record.ObjectReferences)
         {

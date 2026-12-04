@@ -80,7 +80,7 @@ function refreshProfiles(selected = "") {
     options($("profiles"), [["", "New profile"], ...state.profiles.map(profile => [profile.id, profile.name + " · " + profile.target])], selected);
 }
 
-function makeBinding(field, existing = {}) {
+function makeBinding(target, field, existing = {}) {
     const row = node("div", undefined, "binding");
     row.dataset.field = field.name;
     row.dataset.type = field.convertTo;
@@ -123,7 +123,7 @@ function makeBinding(field, existing = {}) {
     row.append(source);
 
     const rules = node("div", undefined, "rule");
-    let formatLabel, equalsLabel;
+    let formatLabel, equalsLabel, referenceLabel;
     if (field.convertTo === "datetime_utc") {
         const format = node("select");
         format.className = "source-format";
@@ -139,6 +139,17 @@ function makeBinding(field, existing = {}) {
         equalsLabel = fieldInput("True when equal to (optional)", equals);
         rules.append(equalsLabel);
     }
+    const supportsReference = (target === "ObjectRelation" && ["fromObjectId", "toObjectId"].includes(field.name))
+        || (target === "ObjectParameter" && field.name === "objectId");
+    if (supportsReference) {
+        const reference = node("input");
+        reference.className = "reference-source";
+        reference.value = existing.referenceSourceSystem ?? "";
+        reference.placeholder = "Empty = canonical ID";
+        reference.maxLength = 100;
+        referenceLabel = fieldInput("External source namespace (optional)", reference);
+        rules.append(referenceLabel);
+    }
     row.append(rules);
 
     function updateMode() {
@@ -147,6 +158,7 @@ function makeBinding(field, existing = {}) {
         generated.hidden = mode.value !== "generate";
         if (formatLabel) formatLabel.hidden = !["column", "constant"].includes(mode.value);
         if (equalsLabel) equalsLabel.hidden = mode.value !== "column";
+        if (referenceLabel) referenceLabel.hidden = !["column", "constant"].includes(mode.value);
     }
     mode.addEventListener("change", updateMode);
     updateMode();
@@ -170,7 +182,7 @@ function renderBindings(existing = {}) {
     container.append(header);
     for (const field of target.fields) {
         const binding = Object.hasOwn(existing, field.name) ? existing[field.name] : {};
-        container.append(makeBinding(field, binding));
+        container.append(makeBinding(target.target, field, binding));
     }
 }
 
@@ -239,6 +251,10 @@ function definition(validate = false) {
         }
         if (row.querySelector(".source-format") && mode !== "generate") {
             binding.sourceFormat = row.querySelector(".source-format").value;
+        }
+        const referenceSource = row.querySelector(".reference-source")?.value;
+        if (referenceSource && ["column", "constant"].includes(mode)) {
+            binding.referenceSourceSystem = referenceSource;
         }
         mapping.fields[field] = binding;
     }
@@ -391,6 +407,9 @@ $("preview").addEventListener("click", () => action(async () => {
     const rows = result.records.map(record => record.data);
     const columns = [...new Set(rows.flatMap(row => Object.keys(row)))];
     container.replaceChildren(node("h3", "Converted preview"), metrics(result, [["rowsScanned", "Sample rows"], ["filteredRows", "Filtered"]]));
+    if (result.records.some(record => Object.keys(record.objectReferences || {}).length)) {
+        container.append(node("p", "External identifiers are shown before lookup. Registered aliases are resolved during import.", "muted"));
+    }
     if (rows.length) container.append(table(columns, rows));
     else container.append(node("p", "No sample rows matched the filters."));
     container.hidden = false;
