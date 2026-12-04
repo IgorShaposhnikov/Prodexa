@@ -125,7 +125,8 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
 
             await using var create = new NpgsqlCommand("""
                 SELECT result::text FROM ag_catalog.cypher('prodexa', $
-                    CREATE (n:AgeSmokeEquipment {id: $id})
+                    CREATE (n:AgeSmokeEquipment)
+                    SET n.id = $id
                     RETURN n.id
                 $, $1) AS (result ag_catalog.agtype)
                 """, dbTransaction.Connection, dbTransaction);
