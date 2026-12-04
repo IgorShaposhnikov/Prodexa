@@ -1,0 +1,222 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Prodexa.Core.Objects;
+using Prodexa.Importing.Models;
+using Xunit;
+
+namespace Prodexa.IntegrationTests.Database;
+
+/// <summary>
+/// Verifies industry-independent object imports, typed observations and relational integrity.
+/// </summary>
+[Collection("PostgreSQL")]
+public sealed class ObjectImportTests(PostgreSqlFixture database)
+{
+    /// <summary>
+    /// A data-defined object type, directed relationship and two observations can be imported
+    /// in a single batch. Observations retain their history and provenance.
+    /// </summary>
+    [Fact]
+    public async Task ImportRecords_StoresObjectRelationsAndParameterHistory()
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var typeId = $"billet-{suffix}";
+        var relationTypeId = $"processed-{suffix}";
+        var objectId = $"B-{suffix}";
+        var equipmentId = $"E-{suffix}";
+        var equipmentObjectId = $"O-{suffix}";
+        var relationId = $"R-{suffix}";
+        var parameterId = $"temperature-{suffix}";
+        var observedAt = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
+
+        var batch = new ImportBatchRequest
+        {
+            SourceSystem = $"test-{suffix}",
+            Records = new List<ImportRecordRequest>
+            {
+                Record("ObjectType", typeId, new { id = typeId, name = "Billet" }),
+                Record("Equipment", equipmentId, new { id = equipmentId }),
+                Record("ObjectType", $"machine-{suffix}", new { id = $"machine-{suffix}", name = "Machine" }),
+                Record("ProductionObject", objectId, new { id = objectId, typeId, name = "Billet" }),
+                Record("ProductionObject", equipmentObjectId, new { id = equipmentObjectId, typeId = $"machine-{suffix}", name = "Casting machine", equipmentId }),
+                Record("RelationType", relationTypeId, new { id = relationTypeId, name = "Processed on" }),
+                Record("ObjectRelation", relationId, new { id = relationId, relationTypeId, fromObjectId = objectId, toObjectId = equipmentObjectId }),
+                Record("ParameterDefinition", parameterId, new { id = parameterId, name = "Temperature", valueKind = "Number", unitId = "degC" }),
+                Record("ObjectParameter", $"P1-{suffix}", new { id = $"P1-{suffix}", objectId, parameterId, relationId, valueKind = "Number", observedAt, numberValue = 1200.25m }),
+                Record("ObjectParameter", $"P2-{suffix}", new { id = $"P2-{suffix}", objectId, parameterId, relationId, valueKind = "Number", observedAt = observedAt.AddMinutes(5), numberValue = 1150.5m })
+            }
+        };
+
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/import/records", batch);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<ImportBatchResult>();
+        Assert.NotNull(result);
+        Assert.Equal(batch.Records.Count, result.ImportedCount);
+
+        var replayResponse = await client.PostAsJsonAsync("/api/import/records", batch);
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+
+        var replay = await replayResponse.Content.ReadFromJsonAsync<ImportBatchResult>();
+        Assert.NotNull(replay);
+        Assert.Equal(0, replay.ImportedCount);
+        Assert.Equal(batch.Records.Count, replay.SkippedCount);
+
+        await using var context = database.CreateContext();
+        var relation = await context.ObjectRelations.SingleAsync(item => item.Id == relationId);
+        Assert.Equal(objectId, relation.FromObjectId);
+        Assert.Equal(equipmentObjectId, relation.ToObjectId);
+        Assert.Equal(equipmentId, (await context.ProductionObjects.SingleAsync(item => item.Id == equipmentObjectId)).EquipmentId);
+
+        var observations = await context.ObjectParameters.Where(item => item.ObjectId == objectId)
+            .OrderBy(item => item.ObservedAt).ToListAsync();
+        Assert.Equal(2, observations.Count);
+        Assert.Equal(1200.25m, observations[0].NumberValue);
+        Assert.Equal(1150.5m, observations[1].NumberValue);
+        Assert.All(observations, item => Assert.Equal(relationId, item.RelationId));
+        Assert.Equal(batch.Records.Count, await context.SourceRecords.CountAsync(item => item.SourceSystem == batch.SourceSystem));
+    }
+
+    /// <summary>
+    /// Different source column names can populate a new object type using the existing CSV mapping API.
+    /// </summary>
+    [Fact]
+    public async Task CsvMapping_ImportsDataDefinedObjectType()
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var typeId = $"coil-{suffix}";
+        var profileId = $"profile-{suffix}";
+        var sourceSystem = $"csv-{suffix}";
+        var objectId = $"C-{suffix}";
+
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var registration = await client.PostAsJsonAsync("/api/import/records", new ImportBatchRequest
+        {
+            SourceSystem = sourceSystem,
+            Records = new List<ImportRecordRequest>
+            {
+                Record("ObjectType", typeId, new { id = typeId, name = "Coil" })
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
+
+        var mapping = new
+        {
+            id = profileId,
+            name = "Coil source",
+            sourceSystem,
+            target = "ProductionObject",
+            sourceRecordIdColumn = "coil_no",
+            fields = new
+            {
+                id = new { column = "coil_no" },
+                typeId = new { constant = typeId },
+                name = new { column = "description" }
+            }
+        };
+
+        var created = await client.PostAsJsonAsync("/api/import/mappings", mapping);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var file = new MultipartFormDataContent();
+        file.Add(new ByteArrayContent(Encoding.UTF8.GetBytes($"coil_no,description\n{objectId},Steel coil\n")), "file", "coils.csv");
+
+        var imported = await client.PostAsync($"/api/import/mappings/{profileId}/import?datasetId=coils", file);
+        Assert.Equal(HttpStatusCode.OK, imported.StatusCode);
+
+        var result = await imported.Content.ReadFromJsonAsync<CsvMappingImportResult>();
+        Assert.NotNull(result);
+        Assert.Equal(1, result.ImportedCount);
+
+        await using var context = database.CreateContext();
+        var item = await context.ProductionObjects.SingleAsync(item => item.Id == objectId);
+        Assert.Equal(typeId, item.TypeId);
+        Assert.Equal("Steel coil", item.Name);
+    }
+
+    /// <summary>
+    /// A mismatched definition kind or an observation with multiple values is rejected atomically.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ImportRecords_RejectsInvalidParameterValues(bool multipleValues)
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var typeId = $"type-{suffix}";
+        var objectId = $"object-{suffix}";
+        var parameterId = $"parameter-{suffix}";
+        var batch = new ImportBatchRequest
+        {
+            SourceSystem = $"test-{suffix}",
+            Records = new List<ImportRecordRequest>
+            {
+                Record("ObjectType", typeId, new { id = typeId, name = "Item" }),
+                Record("ProductionObject", objectId, new { id = objectId, typeId, name = "Item" }),
+                Record("ParameterDefinition", parameterId, new { id = parameterId, name = "Mass", valueKind = "Number", unitId = "kg" }),
+                Record("ObjectParameter", $"P-{suffix}", new
+                {
+                    id = $"P-{suffix}", objectId, parameterId,
+                    valueKind = multipleValues ? "Number" : "Text",
+                    observedAt = DateTimeOffset.UtcNow,
+                    numberValue = multipleValues ? 12m : (decimal?)null,
+                    textValue = "invalid"
+                })
+            }
+        };
+
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/import/records", batch);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        await using var context = database.CreateContext();
+        Assert.False(await context.ProductionObjects.AnyAsync(item => item.Id == objectId));
+        Assert.False(await context.SourceRecords.AnyAsync(item => item.SourceSystem == batch.SourceSystem));
+    }
+
+    /// <summary>
+    /// Builds an import record with its external source identity.
+    /// </summary>
+    private static ImportRecordRequest Record(string type, string id, object data)
+    {
+        return new ImportRecordRequest
+        {
+            RecordType = type,
+            SourceRecordId = id,
+            SourceRevision = "1",
+            Data = JsonSerializer.SerializeToElement(data)
+        };
+    }
+
+    /// <summary>
+    /// Hosts the actual API against the dedicated integration database.
+    /// </summary>
+    private static WebApplicationFactory<Program> CreateFactory()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("PRODEXA_TEST_CONNECTION_STRING");
+        return new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+        {
+            host.UseEnvironment("Development");
+            host.ConfigureAppConfiguration((_, configuration) =>
+            {
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:Prodexa"] = connectionString
+                });
+            });
+        });
+    }
+}

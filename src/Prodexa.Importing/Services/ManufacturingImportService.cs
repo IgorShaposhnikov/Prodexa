@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Prodexa.Core.Importing;
 using Prodexa.Core.Materials;
+using Prodexa.Core.Objects;
 using Prodexa.Core.Production;
 using Prodexa.Core.Resources;
 using Prodexa.Importing.Models;
@@ -260,8 +261,121 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
                 context.PlanTaskNorms.Add(binding);
                 return $"{binding.TaskRevisionId}/{binding.MaterialId}";
             }
+            case nameof(ObjectType):
+            {
+                var type = Deserialize<ObjectType>(record.Data);
+                ValidateIdentifier(type.Id, "data.id");
+                ValidateObjectName(type.Name);
+                context.ObjectTypes.Add(type);
+                return type.Id;
+            }
+            case nameof(RelationType):
+            {
+                var type = Deserialize<RelationType>(record.Data);
+                ValidateIdentifier(type.Id, "data.id");
+                ValidateObjectName(type.Name);
+                context.RelationTypes.Add(type);
+                return type.Id;
+            }
+            case nameof(ProductionObject):
+            {
+                var item = Deserialize<ProductionObject>(record.Data);
+                ValidateIdentifier(item.Id, "data.id");
+                ValidateIdentifier(item.TypeId, "data.typeId");
+                ValidateObjectName(item.Name);
+
+                if (item.EquipmentId is not null)
+                    ValidateIdentifier(item.EquipmentId, "data.equipmentId");
+
+                if (item.MaterialLotId is not null)
+                    ValidateIdentifier(item.MaterialLotId, "data.materialLotId");
+
+                if (item.EquipmentId is not null && item.MaterialLotId is not null)
+                {
+                    throw new ImportValidationException("A production object may reference only one canonical record.");
+                }
+
+                context.ProductionObjects.Add(item);
+                return item.Id;
+            }
+            case nameof(ObjectRelation):
+            {
+                var relation = Deserialize<ObjectRelation>(record.Data);
+                ValidateIdentifier(relation.Id, "data.id");
+                ValidateIdentifier(relation.RelationTypeId, "data.relationTypeId");
+                ValidateIdentifier(relation.FromObjectId, "data.fromObjectId");
+                ValidateIdentifier(relation.ToObjectId, "data.toObjectId");
+                context.ObjectRelations.Add(relation);
+                return relation.Id;
+            }
+            case nameof(ParameterDefinition):
+            {
+                var definition = Deserialize<ParameterDefinition>(record.Data);
+                ValidateIdentifier(definition.Id, "data.id");
+                ValidateObjectName(definition.Name);
+
+                if (!Enum.IsDefined(definition.ValueKind) || (definition.UnitId is not null
+                    && (definition.ValueKind != ParameterValueKind.Number || string.IsNullOrWhiteSpace(definition.UnitId) || definition.UnitId.Length > 50)))
+                {
+                    throw new ImportValidationException("Invalid parameter value kind or unit.");
+                }
+
+                context.ParameterDefinitions.Add(definition);
+                return definition.Id;
+            }
+            case nameof(ObjectParameter):
+            {
+                var parameter = Deserialize<ObjectParameter>(record.Data);
+                ValidateIdentifier(parameter.Id, "data.id");
+                ValidateIdentifier(parameter.ObjectId, "data.objectId");
+                ValidateIdentifier(parameter.ParameterId, "data.parameterId");
+
+                if (parameter.RelationId is not null)
+                    ValidateIdentifier(parameter.RelationId, "data.relationId");
+
+                ValidateParameterValue(parameter);
+                context.ObjectParameters.Add(parameter);
+                return parameter.Id;
+            }
             default:
                 throw new ImportValidationException($"Unsupported record type '{record.RecordType}'.");
+        }
+    }
+
+    /// <summary>
+    /// Validates names used by the generic object catalog.
+    /// </summary>
+    private static void ValidateObjectName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 200)
+        {
+            throw new ImportValidationException("'data.name' must contain between 1 and 200 characters.");
+        }
+    }
+
+    /// <summary>
+    /// Enforces a single value matching the observation kind before saving it.
+    /// The database additionally checks the referenced parameter definition.
+    /// </summary>
+    private static void ValidateParameterValue(ObjectParameter parameter)
+    {
+        var count = (parameter.NumberValue.HasValue ? 1 : 0)
+            + (parameter.TextValue is not null ? 1 : 0)
+            + (parameter.BooleanValue.HasValue ? 1 : 0)
+            + (parameter.DateTimeValue.HasValue ? 1 : 0);
+
+        var matchesKind = parameter.ValueKind switch
+        {
+            ParameterValueKind.Number => parameter.NumberValue.HasValue,
+            ParameterValueKind.Text => parameter.TextValue is not null && parameter.TextValue.Length <= 2000,
+            ParameterValueKind.Boolean => parameter.BooleanValue.HasValue,
+            ParameterValueKind.DateTime => parameter.DateTimeValue.HasValue,
+            _ => false
+        };
+
+        if (count != 1 || !matchesKind)
+        {
+            throw new ImportValidationException("An object parameter requires exactly one value matching its value kind.");
         }
     }
 

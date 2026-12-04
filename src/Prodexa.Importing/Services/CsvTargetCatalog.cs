@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Prodexa.Core.Materials;
+using Prodexa.Core.Objects;
 using Prodexa.Core.Production;
 using Prodexa.Core.Resources;
 using Prodexa.Importing.Models;
@@ -25,7 +26,13 @@ public sealed class CsvTargetCatalog
         [nameof(MaterialLot)] = typeof(MaterialLot),
         [nameof(MaterialMovement)] = typeof(MaterialMovement),
         [nameof(ConsumptionNorm)] = typeof(ConsumptionNorm),
-        [nameof(PlanTaskNorm)] = typeof(PlanTaskNorm)
+        [nameof(PlanTaskNorm)] = typeof(PlanTaskNorm),
+        [nameof(ObjectType)] = typeof(ObjectType),
+        [nameof(ProductionObject)] = typeof(ProductionObject),
+        [nameof(RelationType)] = typeof(RelationType),
+        [nameof(ObjectRelation)] = typeof(ObjectRelation),
+        [nameof(ParameterDefinition)] = typeof(ParameterDefinition),
+        [nameof(ObjectParameter)] = typeof(ObjectParameter)
     };
 
     /// <summary>
