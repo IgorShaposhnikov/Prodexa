@@ -165,6 +165,16 @@ test("column mapper keeps duplicate assignments aligned and supports searchable 
         await scope.getByRole("combobox").nth(1).fill(field);
         await page.getByRole("option",{name:new RegExp("^"+field+"( \\*)?$")}).click();
     }
+    const entitySearch = row("machine").getByRole("combobox").first();
+    await entitySearch.click();
+    await entitySearch.fill("e");
+    await expect(page.getByRole("listbox").getByRole("option").first()).toHaveText("Equipment");
+    await expect(page.getByRole("listbox").getByRole("option").nth(1)).toHaveText("Execution");
+    await expect(page.getByRole("option",{name:"Downtime",exact:true})).toHaveCount(0);
+    await expect(page.getByRole("option",{name:"Not mapped",exact:true})).toHaveCount(0);
+    await entitySearch.fill("time");
+    await expect(page.getByRole("option",{name:"Downtime",exact:true})).toBeVisible();
+    await entitySearch.press("Escape");
     await assign(row("machine"),"Equipment","id");
     await row("machine").getByRole("button",{name:"Add destination for machine"}).click();
     await assign(row("machine").nth(1),"Downtime","equipmentId");

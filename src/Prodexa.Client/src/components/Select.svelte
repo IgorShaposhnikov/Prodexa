@@ -1,5 +1,6 @@
 <script>
     import { Combobox } from "bits-ui";
+    import { searchOptions } from "../lib/search-options.mjs";
 
     let { value = $bindable(""), options, label, disabled = false, onchange, id, class: className = "", allowCustom = false, placeholder = "Search…" } = $props();
     let open = $state(false);
@@ -8,7 +9,7 @@
     const key = item => item == null ? "" : "value:" + String(item);
     let items = $derived(options.map(option => ({value:key(option.value), label:option.label, disabled:option.disabled ?? false})));
     let selected = $derived(options.find(option => option.value === value));
-    let filtered = $derived(options.filter(option => option.label.toLowerCase().includes(query.toLowerCase()) || String(option.value).toLowerCase().includes(query.toLowerCase())));
+    let filtered = $derived(searchOptions(options, query));
     let custom = $derived(allowCustom && query !== "" && !options.some(option => option.value === query));
 
     function change(next) {
