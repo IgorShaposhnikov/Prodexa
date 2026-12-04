@@ -2,9 +2,10 @@
     import { Tabs } from "bits-ui";
     import { untrack } from "svelte";
     import Select from "./Select.svelte";
+    import CsvValueSelect from "./CsvValueSelect.svelte";
     import { buildMapping, fieldState, editorState, parseMappingJson, supportsReference } from "../lib/mapping.mjs";
 
-    let { initial, sourceId, targets, columns, rows, hasFile, onaccept, oncancel } = $props();
+    let { initial, sourceId, targets, columns, rows, catalog, hasFile, onaccept, oncancel } = $props();
     const blank = () => ({ id: "", name: "", sourceSystem: sourceId, target: "", sourceRevision: "1", sourceRecordIdColumn: "" });
     const initialMapping = untrack(() => initial ? editorState(initial, targets, sourceId) : null);
     let profile = $state(initialMapping?.profile || untrack(blank));
@@ -86,7 +87,7 @@
                                 </div>
                                 <div class="rule">
                                     {#if field.convertTo === "datetime_utc" && ["column","constant"].includes(row.mode)}<label>Source date format<Select label={field.name + " timestamp format"} bind:value={row.sourceFormat} options={[{value:"iso8601",label:"Date with UTC offset"},{value:"utc_naive",label:"Date without offset (UTC)"},{value:"unix_seconds",label:"Unix seconds"},{value:"unix_milliseconds",label:"Unix milliseconds"}]}/></label>{/if}
-                                    {#if field.convertTo === "boolean" && row.mode === "column"}<label class="check-label"><input type="checkbox" bind:checked={row.equalsEnabled}> Compare to value</label>{#if row.equalsEnabled}<label>True when equal to<input bind:value={row.equals}></label>{/if}{/if}
+                                    {#if field.convertTo === "boolean" && row.mode === "column"}<label class="check-label"><input type="checkbox" bind:checked={row.equalsEnabled}> Compare to value</label>{#if row.equalsEnabled}<label>True when equal to<CsvValueSelect bind:value={row.equals} {rows} {catalog} column={row.column} label="True when equal to"/></label>{/if}{/if}
                                     {#if supportsReference(profile.target, field.name) && ["column","constant"].includes(row.mode)}<label>External source namespace<input bind:value={row.referenceSourceSystem} maxlength="100" placeholder="Empty = canonical ID"></label>{/if}
                                 </div>
                             </div>
@@ -96,7 +97,7 @@
             </div>
             <div class="subheading"><div><h3>Row filters</h3><p>All filters must match. Enter one allowed value per line.</p></div><button class="secondary" onclick={() => filters = [...filters,{column:"",values:""}]}>Add filter</button></div>
             {#each filters as filter, index}
-                <div class="filter-row"><label>CSV column<Select label={"Filter " + (index+1) + " column"} bind:value={filter.column} options={columnsFor(filter.column)}/></label><label>Allowed values<textarea rows="2" bind:value={filter.values}></textarea></label><button class="danger" onclick={() => filters = filters.filter((_, i) => i !== index)}>Remove</button></div>
+                <div class="filter-row"><label>CSV column<Select label={"Filter " + (index+1) + " column"} bind:value={filter.column} onchange={() => { filter.values = ""; filter.originalValues = []; filter.initialText = ""; }} options={columnsFor(filter.column)}/></label><label>Allowed values<CsvValueSelect value={filter.originalValues ?? (filter.values ? filter.values.split(/\r?\n/) : [])} {rows} {catalog} column={filter.column} label={"Filter " + (index+1) + " allowed values"} multiple disabled={!filter.column} onvalueschange={values => { filter.originalValues = values; filter.initialText = values.join("\n"); filter.values = filter.initialText; }}/></label><button class="danger" onclick={() => filters = filters.filter((_, i) => i !== index)}>Remove</button></div>
             {/each}
         </Tabs.Content>
         <Tabs.Content value="json">

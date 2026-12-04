@@ -28,6 +28,9 @@
     let jsonFile;
     let columns = $state([]);
     let rows = $state([]);
+    let catalog = $state({});
+    let catalogWorker;
+    let catalogStatus = $state("");
     let file = $state(null);
     let fileInput;
     let dragDepth = $state(0);
@@ -245,6 +248,9 @@
         }
 
         await action(async () => {
+            catalogWorker?.terminate();
+            catalog = {};
+            catalogStatus = "";
             file = null;
             columns = [];
             rows = [];
@@ -256,6 +262,7 @@
             file = selected;
             columns = sample.columns;
             rows = sample.rows;
+            scanValues(selected);
             columnFilter = "";
             if (!sourceId && !sources.length && !packageOpen) addingSource = true;
             datasetId = selected.name.replace(/\.csv$/i, "").slice(0, 100);
@@ -263,6 +270,22 @@
         });
     }
 
+
+    function scanValues(selected) {
+        catalogStatus = "Scanning CSV values locally…";
+        const worker = new Worker(new URL("../lib/csv-values.worker.js", import.meta.url), {type:"module"});
+        catalogWorker = worker;
+        function finish(data) {
+            if (catalogWorker !== worker) return;
+            catalog = data.values || {};
+            catalogStatus = data.error ? "Value suggestions incomplete: " + data.error : "CSV value suggestions ready.";
+            worker.terminate();
+            catalogWorker = null;
+        }
+        worker.onmessage = event => finish(event.data);
+        worker.onerror = () => finish({error:"Could not scan the file; enter values manually."});
+        worker.postMessage(selected);
+    }
 
     function importPlan() {
         if (!file || !rows.length) throw new Error("Choose a CSV file with data rows.");
@@ -337,7 +360,7 @@
     }
 
     function invalidate() { validation = []; results = []; }
-    onMount(() => { initialize(); });
+    onMount(() => { initialize(); return () => catalogWorker?.terminate(); });
 </script>
 
 <svelte:window ondragover={preventFileNavigation} ondrop={preventFileNavigation}/>
@@ -359,7 +382,7 @@
             <nav aria-label="Source workspace"><button class:active={view==="import"} disabled={busy} onclick={() => { view="import"; editorOpen=false; }}>Import plan</button><button class:active={view==="history"} disabled={busy} onclick={() => loadHistory()}>Import history</button></nav>
         {/if}
         {#if file}
-                <div class="sidebar-divider"></div><p class="sidebar-label">CURRENT FILE</p><p class="sidebar-file">{fileName}</p><p class="muted">{columns.length} columns · {(file.size/1_000_000).toFixed(2)} MB</p>
+                <div class="sidebar-divider"></div><p class="sidebar-label">CURRENT FILE</p><p class="sidebar-file">{fileName}</p><p class="muted">{catalogStatus}</p><p class="muted">{columns.length} columns · {(file.size/1_000_000).toFixed(2)} MB</p>
                 <label class="mt-3">Filter columns<input type="search" bind:value={columnFilter}></label>
                 <div class="column-list">{#each filteredColumns as column (column)}<div><span class="column-icon">#</span><span class="break-all">{column}</span></div>{/each}</div>
         {/if}
@@ -395,7 +418,7 @@
         {/if}
         {#if file && view === "import" && !editorOpen}
             {#key file}
-                <ColumnMapping {columns} {rows} {targets} {sourceId} profiles={[...profiles,...drafts]} onaccept={acceptColumns} disabled={busy}/>
+                <ColumnMapping {columns} {rows} {catalog} {targets} {sourceId} profiles={[...profiles,...drafts]} onaccept={acceptColumns} disabled={busy}/>
             {/key}
         {/if}
         {#if !selectedSource}
@@ -403,7 +426,7 @@
         {:else if view === "history"}
             <section class="panel"><div class="section-heading"><div><h2>Import history · {selectedSource.name}</h2><p>One entry per CSV profile execution. Failed attempts may have committed earlier batches.</p></div><button class="secondary ml-auto" disabled={busy} onclick={() => loadHistory(historyOffset)}>Refresh</button></div><div class="table-scroll"><table><thead><tr><th>Started (UTC)</th><th>File</th><th>Dataset</th><th>Profile</th><th>Status</th><th>Imported</th><th>Skipped</th><th>Error</th></tr></thead><tbody>{#each history as item (item.id)}<tr><td>{item.startedAt}</td><td>{item.fileName}</td><td>{item.datasetId}</td><td>{item.mappingId}</td><td>{item.status}</td><td>{item.importedCount ?? "—"}</td><td>{item.skippedCount ?? "—"}</td><td title={item.error || ""}>{item.error || "—"}</td></tr>{:else}<tr><td colspan="8">No recorded executions yet.</td></tr>{/each}</tbody></table></div><div class="actions"><button class="secondary" disabled={busy || !historyOffset} onclick={() => loadHistory(Math.max(0,historyOffset-50))}>Previous</button><button class="secondary" disabled={busy || !historyMore} onclick={() => loadHistory(historyOffset+50)}>Next</button></div></section>
         {:else if editorOpen}
-            <MappingEditor initial={editing} {sourceId} {targets} {columns} {rows} hasFile={!!file} onaccept={acceptMapping} oncancel={() => editorOpen=false}/>
+            <MappingEditor initial={editing} {sourceId} {targets} {columns} {rows} {catalog} hasFile={!!file} onaccept={acceptMapping} oncancel={() => editorOpen=false}/>
         {:else}
             <fieldset disabled={busy}>
                 <section class="panel"><div class="section-heading"><span class="step">03</span><div><h2>Mapping profiles</h2><p>Choose what to extract from the CSV. Each mapping links source columns to one destination model (for example Equipment or Downtime).</p></div><button class="secondary ml-auto" onclick={() => openEditor()}>+ New mapping</button><button class="secondary" onclick={() => packageOpen=true}>Load mapping JSON</button></div>

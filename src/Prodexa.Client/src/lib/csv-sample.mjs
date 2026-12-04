@@ -1,6 +1,5 @@
-// Read only a bounded prefix; stop after the header and twenty complete records.
-export function parseCsvSample(text, complete = true, maxRows = 20) {
-    const records = [];
+// Iterate records without retaining the entire parsed CSV in memory.
+export function* csvRecords(text, complete = true) {
     let fields = [];
     let field = "";
     let quoted = false;
@@ -14,21 +13,23 @@ export function parseCsvSample(text, complete = true, maxRows = 20) {
     }
 
     function finishRow() {
+        let row;
         if (touched || fields.length || field.trim()) {
             finishField();
-            records.push(fields);
+            row = fields;
         }
         fields = [];
         field = "";
         closedQuote = false;
         touched = false;
+        return row;
     }
 
     if (text.charCodeAt(0) === 0xfeff) {
         text = text.slice(1);
     }
 
-    for (let i = 0; i < text.length && records.length <= maxRows; i++) {
+    for (let i = 0; i < text.length; i++) {
         const ch = text[i];
         if (quoted) {
             if (ch === '"') {
@@ -51,7 +52,8 @@ export function parseCsvSample(text, complete = true, maxRows = 20) {
             if (ch === "\r" && text[i + 1] === "\n") {
                 i++;
             }
-            finishRow();
+            const row = finishRow();
+            if (row) yield row;
         } else if (ch === '"' && !closedQuote && !field.trim()) {
             quoted = true;
             touched = true;
@@ -70,11 +72,20 @@ export function parseCsvSample(text, complete = true, maxRows = 20) {
             }
         }
     }
-    if (complete && records.length <= maxRows) {
+    if (complete) {
         if (quoted) {
             throw new Error("Unclosed quoted CSV field.");
         }
-        finishRow();
+        const row = finishRow();
+        if (row) yield row;
+    }
+}
+
+export function parseCsvSample(text, complete = true, maxRows = 20) {
+    const records = [];
+    for (const row of csvRecords(text, complete)) {
+        records.push(row);
+        if (records.length === maxRows + 1) break;
     }
     const columns = records.shift();
     if (!columns || columns.some(column => !column) || new Set(columns).size !== columns.length) {
@@ -96,10 +107,13 @@ export async function readCsvSample(file) {
     const bytes = 1_048_576;
     const prefix = await file.slice(0, bytes).arrayBuffer();
     // The backend accepts UTF-8 (and BOM-marked UTF-16). Use the same BOM convention.
-    const view = new Uint8Array(prefix);
+    return parseCsvSample(decodeCsv(prefix, file.size > bytes), file.size <= bytes);
+}
+
+export function decodeCsv(buffer, partial = false) {
+    const view = new Uint8Array(buffer);
     let encoding = "utf-8";
     if (view[0] === 0xff && view[1] === 0xfe) encoding = "utf-16le";
     if (view[0] === 0xfe && view[1] === 0xff) encoding = "utf-16be";
-    const text = new TextDecoder(encoding, { fatal: true }).decode(prefix, { stream: file.size > bytes });
-    return parseCsvSample(text, file.size <= bytes);
+    return new TextDecoder(encoding, { fatal: true }).decode(buffer, { stream: partial });
 }

@@ -1,10 +1,11 @@
 <script>
     import Select from "./Select.svelte";
+    import CsvValueSelect from "./CsvValueSelect.svelte";
     import { compileColumns, automaticId } from "../lib/column-mapping.mjs";
     import { supportsReference } from "../lib/mapping.mjs";
     import { untrack } from "svelte";
 
-    let { columns, rows, targets, sourceId, profiles, onaccept, disabled = false } = $props();
+    let { columns, rows, catalog, targets, sourceId, profiles, onaccept, disabled = false } = $props();
     let nextId = 0;
     function assignment(column, mode = "column") {
         return { key: nextId++, column, mode, target: "", field: "", constant: "", sourceFormat: "iso8601", equalsEnabled: false, equals: "", referenceSourceSystem: "" };
@@ -25,12 +26,17 @@
     }
 
     function destinationFields(row) {
-        return (targets.find(item => item.target === row.target)?.fields || []).filter(field =>
-            (row.mode !== "generate" || field.convertTo === "string") &&
-            !assignments.some(other => other.key !== row.key && other.target === row.target && other.field === field.name));
+        return (targets.find(item => item.target === row.target)?.fields || []).map(field => {
+            const assigned = assignments.find(other => other.key !== row.key && other.target === row.target && other.field === field.name);
+            const disabled = Boolean(assigned) || (row.mode === "generate" && field.convertTo !== "string");
+            const suffix = assigned ? " (assigned to " + (assigned.column || assigned.mode) + ")" : "";
+            return {value:field.name,label:field.name + (field.required?" *":"") + suffix,disabled};
+        });
     }
 
-    function chooseTarget(row, value) {
+    function chooseTarget(key, value) {
+        const row = assignments.find(item => item.key === key);
+        if (!row || row.target === value) return;
         row.target = value;
         row.field = "";
         if (value && !groups[value]) {
@@ -39,7 +45,9 @@
         error = "";
     }
 
-    function chooseField(row, value) {
+    function chooseField(key, value) {
+        const row = assignments.find(item => item.key === key);
+        if (!row || row.field === value) return;
         row.field = value;
         row.constant = ""; row.sourceFormat = "iso8601"; row.equalsEnabled = false; row.equals = ""; row.referenceSourceSystem = "";
         error = "";
@@ -80,23 +88,23 @@
 
 <section class="panel" aria-label="Column mapping">
     <div class="section-heading"><div><h2>Column mapping</h2><p>CSV column → entity → field. Leave unused columns unmapped. Add another destination when a column is needed by several entities.</p></div></div>
-    <div class="column-mapping-grid">
-        <div class="column-map-header"><span>CSV column</span><span>Entity</span><span>Field</span><span></span></div>
+    <div class="rounded border border-line">
+        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem] items-start gap-2.5 px-2.5 py-2 max-[820px]:grid-cols-2 bg-[var(--sidebar)] text-xs font-semibold text-muted max-[820px]:hidden"><span>CSV column</span><span>Entity</span><span>Field</span><span></span></div>
         {#each assignments as row (row.key)}
             {@const field = definition(row)}
-            <div class="column-map-row">
+            <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem] items-start gap-2.5 px-2.5 py-2 max-[820px]:grid-cols-2 border-t border-line column-map-row">
                 <div class="min-w-0"><strong class="field-name">{row.mode === "column" ? row.column : row.mode === "generate" ? "Generated ID" : "Constant"}</strong>{#if row.mode === "column"}<p class="muted break-all">{sample(row.column)}</p>{/if}</div>
-                <Select label={row.column + " entity"} value={row.target} options={targetOptions} {disabled} onchange={value => chooseTarget(row,value)}/>
-                <Select label={row.column + " field"} value={row.field} disabled={disabled || !row.target} options={[{value:"",label:"Choose field"},...destinationFields(row).map(item=>({value:item.name,label:item.name + (item.required?" *":"")}))]} onchange={value => chooseField(row,value)}/>
-                <div class="flex gap-1"><button class="secondary" aria-label={"Add destination for " + row.column} onclick={() => duplicate(row)} {disabled}>+</button>{#if row.mode !== "column" || assignments.filter(item => item.column === row.column && item.mode === "column").length > 1}<button class="secondary" aria-label={"Remove assignment " + row.key} onclick={() => assignments = assignments.filter(item => item.key !== row.key)} {disabled}>×</button>{/if}</div>
+                <Select label={row.column + " entity"} value={row.target} options={targetOptions} {disabled} onchange={value => chooseTarget(row.key,value)}/>
+                <Select label={row.column + " field"} value={row.field} disabled={disabled || !row.target} options={[{value:"",label:"Choose field"},...destinationFields(row)]} onchange={value => chooseField(row.key,value)}/>
+                <div class="grid grid-cols-2 gap-1"><button class="secondary h-8 px-0!" aria-label={"Add destination for " + row.column} onclick={() => duplicate(row)} {disabled}>+</button>{#if row.mode !== "column" || assignments.filter(item => item.column === row.column && item.mode === "column").length > 1}<button class="secondary h-8 px-0!" aria-label={"Remove assignment " + row.key} onclick={() => assignments = assignments.filter(item => item.key !== row.key)} {disabled}>×</button>{/if}</div>
                 {#if field && row.mode !== "generate" && (row.mode === "constant" || field.convertTo === "datetime_utc" || (field.convertTo === "boolean" && row.mode === "column") || supportsReference(row.target,row.field))}
-                    <div class="column-map-rules">
+                    <div class="col-start-2 col-end-4 grid min-w-0 grid-cols-2 items-end gap-2.5 max-[820px]:col-span-full">
                         {#if row.mode === "constant"}
                             {#if field.values?.length || field.convertTo === "boolean"}<label>Constant<Select label={row.target+"."+row.field+" constant"} bind:value={row.constant} options={[{value:"",label:"Choose value"},...(field.values || ["true","false"]).map(value=>({value,label:value}))]} {disabled}/></label>
                             {:else}<label>Constant<input bind:value={row.constant} {disabled}></label>{/if}
                         {/if}
                         {#if field.convertTo === "datetime_utc"}<label>Timestamp format<Select label={row.target+"."+row.field+" timestamp format"} bind:value={row.sourceFormat} options={formats} {disabled}/></label>{/if}
-                        {#if field.convertTo === "boolean" && row.mode === "column"}<label class="check-label"><input type="checkbox" bind:checked={row.equalsEnabled} {disabled}> Compare to value</label>{#if row.equalsEnabled}<label>True when equal to<input bind:value={row.equals} {disabled}></label>{/if}{/if}
+                        {#if field.convertTo === "boolean" && row.mode === "column"}<label class="check-label min-h-8"><input type="checkbox" bind:checked={row.equalsEnabled} {disabled}> Compare to value</label>{#if row.equalsEnabled}<label>True when equal to<CsvValueSelect bind:value={row.equals} {rows} {catalog} column={row.column} label="True when equal to" {disabled}/></label>{/if}{/if}
                         {#if supportsReference(row.target,row.field)}<label>External source namespace<input bind:value={row.referenceSourceSystem} placeholder="Empty = canonical ID" {disabled}></label>{/if}
                     </div>
                 {/if}
@@ -118,7 +126,7 @@
                 </div>
                 <div class="subheading"><div><h3>Row filters</h3><p>Only matching rows produce this entity.</p></div><button class="secondary" onclick={() => group.filters.push({column:"",values:""})} {disabled}>Add filter</button></div>
                 {#each group.filters as filter,index}
-                    <div class="filter-row"><label>CSV column<Select label={target+" filter "+(index+1)+" column"} bind:value={filter.column} options={[{value:"",label:"Choose column"},...columns.map(value=>({value,label:value}))]} {disabled}/></label><label>Allowed values<textarea rows="2" bind:value={filter.values} {disabled}></textarea></label><button class="danger" onclick={() => group.filters.splice(index,1)} {disabled}>Remove</button></div>
+                    <div class="filter-row"><label>CSV column<Select label={target+" filter "+(index+1)+" column"} bind:value={filter.column} onchange={() => { filter.values = ""; filter.originalValues = []; filter.initialText = ""; }} options={[{value:"",label:"Choose column"},...columns.map(value=>({value,label:value}))]} {disabled}/></label><label>Allowed values<CsvValueSelect value={filter.originalValues ?? (filter.values ? filter.values.split(/\r?\n/) : [])} {rows} {catalog} column={filter.column} label={target+" allowed values"} multiple disabled={disabled || !filter.column} onvalueschange={values => { filter.originalValues = values; filter.initialText = values.join("\n"); filter.values = filter.initialText; }}/></label><button class="danger" onclick={() => group.filters.splice(index,1)} {disabled}>Remove</button></div>
                 {/each}
             </details>
         {/if}

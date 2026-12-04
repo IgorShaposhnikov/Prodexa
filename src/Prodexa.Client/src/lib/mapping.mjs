@@ -65,7 +65,7 @@ export function buildMapping(profile, fields, bindings, filters, columns, hasFil
         mapping.fields[field.name] = binding;
     }
     for (const row of filters) {
-        const values = row.originalValues && row.values === row.initialText ? row.originalValues : row.values === "" ? [] : row.values.split(/\r?\n/);
+        const values = Array.isArray(row.originalValues) && row.values === row.initialText ? row.originalValues : row.values === "" ? [] : row.values.split(/\r?\n/);
         checkColumn(row.column, "filter");
         if (validate && !values.length) throw new Error("Enter at least one allowed value for the filter.");
         if (row.column) {
