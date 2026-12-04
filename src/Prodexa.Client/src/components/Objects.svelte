@@ -3,6 +3,7 @@
     import { Tabs } from "bits-ui";
     import { catalog, get, objectPath, observationValue } from "../lib/api.js";
     import Graph from "./Graph.svelte";
+    import Select from "./Select.svelte";
 
     const size = 20;
     let types = $state([]);
@@ -167,7 +168,7 @@
         <h2 class="font-semibold">Object catalog</h2>
         <form class="mt-4 grid gap-3" onsubmit={event => { event.preventDefault(); list(0); }}>
             <label class="label">Identifier or name<input class="field" type="search" bind:value={search} placeholder="Search objects"></label>
-            <label class="label">Object type<select class="field" bind:value={typeId}><option value="">All types</option>{#each types as item (item.id)}<option value={item.id}>{item.name}</option>{/each}</select></label>
+            <label class="label">Object type<Select label="Object type" bind:value={typeId} options={[{value:"",label:"All types"},...types.map(item=>({value:item.id,label:item.name}))]}/></label>
             <button class="primary" disabled={catalogBusy}>Search</button>
         </form>
         {#if catalogError}<p class="error mt-3" role="alert">{catalogError}</p>{/if}
@@ -208,9 +209,9 @@
                     {#if detailBusy}<p class="mb-3 text-sm text-muted" role="status">Loading…</p>{/if}
                     <Tabs.Content value="graph">
                         <form class="mb-4 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4" onsubmit={event => { event.preventDefault(); loadContent(); }}>
-                            <label class="label">Depth<select class="field" bind:value={depth}>{#each [0,1,2,3,4,5] as n}<option value={n}>{n}</option>{/each}</select></label>
-                            <label class="label">Direction<select class="field" bind:value={direction}><option value="both">Both</option><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option></select></label>
-                            <label class="label">Edge limit<select class="field" bind:value={limit}>{#each [50,100,250,500] as n}<option value={n}>{n}</option>{/each}</select></label>
+                            <label class="label">Depth<Select label="Depth" bind:value={depth} options={[0,1,2,3,4,5].map(value=>({value,label:String(value)}))}/></label>
+                            <label class="label">Direction<Select label="Direction" bind:value={direction} options={[{value:"both",label:"Both"},{value:"outgoing",label:"Outgoing"},{value:"incoming",label:"Incoming"}]}/></label>
+                            <label class="label">Edge limit<Select label="Edge limit" bind:value={limit} options={[50,100,250,500].map(value=>({value,label:String(value)}))}/></label>
                             <button class="primary" disabled={detailBusy}>Update graph</button>
                         </form>
                         {#if graph}
@@ -220,7 +221,7 @@
                         {/if}
                     </Tabs.Content>
                     <Tabs.Content value="parameters">
-                        <label class="label mb-4 max-w-xs">Parameter<select class="field" bind:value={parameterId} onchange={() => loadContent(0)}><option value="">All parameters</option>{#each Object.values(definitions) as definition (definition.id)}<option value={definition.id}>{definition.name}</option>{/each}</select></label>
+                        <label class="label mb-4 max-w-xs">Parameter<Select label="Parameter" bind:value={parameterId} onchange={() => loadContent(0)} options={[{value:"",label:"All parameters"},...Object.values(definitions).map(item=>({value:item.id,label:item.name}))]}/></label>
                         <div class="overflow-auto"><table class="w-full text-sm"><thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Observed at (UTC)</th><th>Relationship</th></tr></thead><tbody>
                             {#each detailRows as item (item.id)}<tr><td>{definitions[item.parameterId]?.name || item.parameterId}</td><td>{String(observationValue(item))}</td><td>{definitions[item.parameterId]?.unitId || "—"}</td><td>{item.observedAt}</td><td>{item.relationId || "—"}</td></tr>
                             {:else}{#if !detailBusy}<tr><td colspan="5" class="text-muted">No observations.</td></tr>{/if}{/each}

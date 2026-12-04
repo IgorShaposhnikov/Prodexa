@@ -2,111 +2,180 @@
     import { onMount } from "svelte";
     import { readResponse } from "../lib/api.js";
     import { readCsvSample } from "../lib/csv-sample.mjs";
-    import { buildMapping, fieldState, signature, supportsReference } from "../lib/mapping.mjs";
+    import { normalizeMapping, readSourcePackage, signature } from "../lib/mapping.mjs";
     import DataTable from "./DataTable.svelte";
-    import { matchesPiade, piadeEquipment, piadeDowntime } from "../lib/piade.mjs";
+    import MappingEditor from "./MappingEditor.svelte";
+    import Icon from "./Icon.svelte";
 
-    const blankProfile = () => ({ id: "", name: "", sourceSystem: "", target: "", sourceRevision: "1", sourceRecordIdColumn: "" });
     let targets = $state([]);
+    let sources = $state([]);
     let profiles = $state([]);
-    let profile = $state(blankProfile());
-    let selectedProfile = $state("");
-    let bindings = $state({});
-    let filters = $state([]);
+    let sourceId = $state("");
+    let sourceFilter = $state("");
+    let sourceName = $state("");
+    let newSourceId = $state("");
+    let addingSource = $state(false);
+    let view = $state("import");
+    let queue = $state([]);
+    let drafts = $state([]);
+    let editing = $state(null);
+    let editorOpen = $state(false);
+    let editorIndex = $state(-1);
+    let packageText = $state("");
+    let packageOpen = $state(false);
+    let jsonFile;
     let columns = $state([]);
     let rows = $state([]);
     let file = $state(null);
     let fileInput;
     let dragDepth = $state(0);
     let columnFilter = $state("");
-    let filteredColumns = $derived(columns.filter(column => column.toLowerCase().includes(columnFilter.toLowerCase())));
     let fileName = $state("");
     let fileInfo = $state("UTF-8, comma separated · up to 75 MB");
     let datasetId = $state("");
-    let saved = $state(null);
     let busy = $state(false);
     let status = $state("Connecting…");
     let message = $state("");
     let failed = $state(false);
-    let preview = $state(null);
-    let imported = $state(null);
+    let results = $state([]);
+    let validation = $state([]);
+    let history = $state([]);
+    let historyOffset = $state(0);
+    let historyMore = $state(false);
 
-    let fields = $derived(targets.find(item => item.target === profile.target)?.fields || []);
-    let mapping = $derived(buildMapping(profile, fields, bindings, filters, columns, !!file));
-    let mappingSignature = $derived(signature(mapping));
-    let unchanged = $derived(!!saved && saved.signature === mappingSignature);
-    let visiblePreview = $derived(preview && preview.signature === mappingSignature && preview.datasetId === datasetId && preview.file === file ? preview.result : null);
-    let visibleImport = $derived(imported && imported.signature === mappingSignature && imported.datasetId === datasetId && imported.file === file ? imported.result : null);
-    let convertedRows = $derived(visiblePreview?.records.map(record => record.data) || []);
-    let convertedColumns = $derived([...new Set(convertedRows.flatMap(row => Object.keys(row)))]);
+    let selectedSource = $derived(sources.find(item => item.id === sourceId));
+    let filteredSources = $derived(sources.filter(item => (item.id + " " + item.name).toLowerCase().includes(sourceFilter.toLowerCase())));
+    let filteredColumns = $derived(columns.filter(column => column.toLowerCase().includes(columnFilter.toLowerCase())));
+    let sourceProfiles = $derived(profiles.filter(item => item.sourceSystem === sourceId));
+    let available = $derived([...sourceProfiles, ...drafts.filter(item => item.sourceSystem === sourceId)]);
+    let chosen = $derived(queue.map(id => available.find(item => item.id === id)).filter(Boolean));
 
-    function notify(text, error = false) {
-        message = text;
-        failed = error;
-    }
-
-    async function request(path, init = {}) {
-        const response = await fetch("/api/import" + path, init);
-        return readResponse(response);
-    }
-
-    function jsonRequest(body) {
-        return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-    }
-
-    function resetResults() {
-        preview = null;
-        imported = null;
-    }
-
-    function loadProfile(item, registered = true) {
-        profile = { ...blankProfile(), ...(item ? {
-            id: item.id, name: item.name, sourceSystem: item.sourceSystem, target: item.target,
-            sourceRevision: item.sourceRevision || "1", sourceRecordIdColumn: item.sourceRecordIdColumn || ""
-        } : {}) };
-        selectedProfile = registered ? item?.id || "" : "";
-        const targetFields = targets.find(target => target.target === profile.target)?.fields || [];
-        bindings = Object.fromEntries(targetFields.map(field => [field.name, fieldState(field, item?.fields?.[field.name])]));
-        filters = Object.entries(item?.filters || {}).map(([column, values]) => ({ column, values: values.join("\n") }));
-        saved = item && registered ? { id: item.id, signature: signature(buildMapping(profile, targetFields, bindings, filters, columns, !!file)) } : null;
-        resetResults();
-    }
-
-    function loadPreset(preset) {
-        const existing = profiles.find(item => item.id === preset.id);
-        loadProfile(preset, false);
-
-        if (existing) {
-            const expected = signature(buildMapping(profile, targets.find(item => item.target === preset.target)?.fields || [], bindings, filters, columns, !!file));
-            loadProfile(existing);
-
-            if (saved.signature !== expected) {
-                loadProfile(preset, false);
-                notify("A different saved profile has this ID. Load the existing profile or choose a new ID before saving.", true);
-                return;
-            }
-        }
-
-        notify(existing ? "Saved PIADE profile loaded." : "PIADE mapping prepared. Preview and save it before importing.");
-    }
-
-    function changeTarget(event) {
-        profile.target = event.currentTarget.value;
-        const targetFields = targets.find(target => target.target === profile.target)?.fields || [];
-        bindings = Object.fromEntries(targetFields.map(field => [field.name, fieldState(field)]));
-        resetResults();
-    }
-
-    function columnOptions(selected) {
-        return [...columns, ...(selected && !columns.includes(selected) ? [selected] : [])];
-    }
-
+    function notify(text, error = false) { message = text; failed = error; }
+    async function request(path, init = {}) { return readResponse(await fetch("/api/import" + path, init)); }
+    function jsonRequest(body) { return { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) }; }
     async function action(callback) {
         if (busy) return;
         busy = true;
         try { await callback(); }
         catch (error) { notify(error.message || String(error), true); }
         finally { busy = false; }
+    }
+
+    async function initialize() {
+        await action(async () => {
+            [targets, profiles, sources] = await Promise.all([request("/targets"), request("/mappings"), request("/sources")]);
+            status = "API connected";
+        });
+        if (!targets.length) status = "API unavailable";
+    }
+
+    function selectSource(id) {
+        if (id === sourceId) return;
+        sourceId = id;
+        queue = [];
+        file = null; fileName = ""; columns = []; rows = []; datasetId = "";
+        fileInfo = "UTF-8, comma separated · up to 75 MB";
+        validation = []; results = []; history = []; historyOffset = 0; historyMore = false;
+        editorOpen = false; view = "import"; addingSource = false; packageOpen = false;
+        notify("Selected source: " + id);
+    }
+
+    async function registerSource(event) {
+        event.preventDefault();
+        await action(async () => {
+            const item = await request("/sources", jsonRequest({ id:newSourceId.trim(), name:sourceName.trim() }));
+            sources = [...sources.filter(source => source.id !== item.id), item];
+            selectSource(item.id);
+            addingSource = false; newSourceId = ""; sourceName = "";
+        });
+    }
+
+    function toggle(id, checked) {
+        queue = checked ? [...queue.filter(item => item !== id), id] : queue.filter(item => item !== id);
+        validation = []; results = [];
+    }
+
+    function move(index, direction) {
+        const next = [...queue];
+        [next[index], next[index+direction]] = [next[index+direction],next[index]];
+        queue = next; validation = []; results = [];
+    }
+
+    function openEditor(item = null, copy = false) {
+        editing = item ? { ...$state.snapshot(item), ...(copy ? { id:item.id + "-copy", name:item.name + " (copy)" } : {}) } : null;
+        editorIndex = item && !copy ? drafts.findIndex(draft => draft.id === item.id) : -1;
+        editorOpen = true;
+        notify("");
+    }
+
+    function acceptMapping(item) {
+        if (profiles.some(profile => profile.id === item.id)) throw new Error("That profile is already saved. Choose a new ID.");
+        if (drafts.some((draft,index) => draft.id === item.id && index !== editorIndex)) throw new Error("A draft already has this ID.");
+        if (editorIndex >= 0) {
+            const old = drafts[editorIndex].id;
+            drafts = drafts.map((draft,index) => index === editorIndex ? item : draft);
+            queue = queue.map(id => id === old ? item.id : id);
+        } else drafts = [...drafts,item];
+        if (!queue.includes(item.id)) queue = [...queue,item.id];
+        editorOpen = false; validation = []; results = [];
+        notify("Mapping added to the import plan. It is not saved yet.");
+    }
+
+    function removeDraft(id) {
+        drafts = drafts.filter(item => item.id !== id);
+        toggle(id,false);
+    }
+
+    function exportMapping(item) {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(item,null,2)+"\n"],{type:"application/json"}));
+        const link = document.createElement("a");
+        link.href = url; link.download = item.id + ".json"; link.click();
+        setTimeout(() => URL.revokeObjectURL(url),1000);
+    }
+
+    async function loadPackage() {
+        await action(async () => {
+            const data = readSourcePackage(packageText);
+            const id = data.source?.id || sourceId || data.mappings[0]?.sourceSystem;
+            if (!id || typeof id !== "string") throw new Error("Choose a source or include a source namespace in JSON.");
+            if (!data.mappings.length) throw new Error("No mappings in JSON.");
+            const items = data.mappings.map(item => normalizeMapping(item, targets, id));
+            if (new Set(items.map(item => item.id)).size !== items.length) throw new Error("Duplicate profile IDs in JSON.");
+            for (const item of items) {
+                const existing = [...profiles,...drafts].find(profile => profile.id === item.id);
+                if (existing && signature(normalizeMapping(existing,targets,id)) !== signature(item)) throw new Error("Profile ID '" + item.id + "' already exists with different rules. Use the saved profile or choose a new ID.");
+            }
+            if (sourceId && id !== sourceId && !data.source) throw new Error("Mapping belongs to " + id + ". Select that source first.");
+            if (!sources.some(item => item.id === id)) {
+                const item = await request("/sources",jsonRequest({id,name:data.source?.name || id}));
+                sources = [...sources,item];
+            }
+            selectSource(id);
+            for (const item of items) {
+                if (![...profiles,...drafts].some(profile => profile.id === item.id)) drafts = [...drafts,item];
+                if (!queue.includes(item.id)) queue = [...queue,item.id];
+            }
+            packageOpen = false; packageText = ""; validation = []; results = [];
+            notify(items.length + " mapping(s) loaded. Choose the CSV file and validate the import plan.");
+        });
+    }
+
+    async function chooseJson(event) {
+        const selected = event.currentTarget.files[0];
+        event.currentTarget.value = "";
+        if (!selected) return;
+        if (selected.size > 1_048_576) { notify("Mapping JSON must be no larger than 1 MiB.",true); return; }
+        try { packageText = await selected.text(); }
+        catch (error) { notify(error.message,true); }
+    }
+
+    async function example() {
+        await action(async () => {
+            const response = await fetch("/examples/piade-source.json");
+            if (!response.ok) throw new Error("Example package is unavailable.");
+            packageText = await response.text();
+            packageOpen = true;
+        });
     }
 
     function isFileDrag(event) {
@@ -169,7 +238,8 @@
             file = null;
             columns = [];
             rows = [];
-            resetResults();
+            results = [];
+            validation = [];
             fileName = selected?.name || "";
             fileInfo = selected ? (selected.size / 1_000_000).toFixed(2) + " MB · local file" : "UTF-8, comma separated · up to 75 MB";
             const sample = await readCsvSample(selected);
@@ -177,177 +247,147 @@
             columns = sample.columns;
             rows = sample.rows;
             columnFilter = "";
-            if (!datasetId) datasetId = selected.name.replace(/\.csv$/i, "").slice(0, 100);
-            notify("CSV header and sample read locally.");
+            datasetId = selected.name.replace(/\.csv$/i, "").slice(0, 100);
+            notify("CSV header and sample read locally. Select the profiles that should process this file.");
         });
     }
 
-    function validatedMapping() {
-        return buildMapping(profile, fields, bindings, filters, columns, !!file, true);
+
+    function importPlan() {
+        if (!file || !rows.length) throw new Error("Choose a CSV file with data rows.");
+        if (!sourceId || !chosen.length) throw new Error("Select at least one mapping for this source.");
+        const dataset = datasetId.trim();
+        if (!dataset || dataset.length > 100) throw new Error("Specify a stable dataset ID (1–100 characters).");
+        return { dataset, items:chosen.map(item => normalizeMapping(item,targets,sourceId,columns,true)) };
     }
 
-    function dataset() {
-        const id = datasetId.trim();
-        if (!id) throw new Error("Enter a stable dataset ID.");
-        return id;
+    async function validatePlan(plan) {
+        validation = [];
+        for (const item of plan.items) {
+            notify("Validating " + item.name + "…");
+            const payload = jsonRequest({ mapping:item, datasetId:plan.dataset, rows:$state.snapshot(rows) });
+            if (new TextEncoder().encode(payload.body).length > 131_072) throw new Error("Sample exceeds the API preview limit (128 KiB).");
+            const result = await request("/mappings/preview",payload);
+            validation = [...validation,{ id:item.id, name:item.name, result }];
+        }
     }
 
-    async function previewMapping() {
+    async function previewAll() {
         await action(async () => {
-            resetResults();
-            const current = validatedMapping();
-            const payload = jsonRequest({ mapping: current, datasetId: dataset(), rows: $state.snapshot(rows) });
-            if (new TextEncoder().encode(payload.body).length > 131_072) throw new Error("The first 20 rows exceed the API preview limit (128 KiB).");
-            notify("Validating sample with the backend…");
-            const result = await request("/mappings/preview", payload);
-            preview = { signature: signature(current), datasetId, file, result };
-            notify("Preview complete. No data or profile was saved.");
+            results = [];
+            await validatePlan(importPlan());
+            notify("All selected mappings validated against the sample. No records saved.");
         });
     }
 
-    async function saveProfile() {
+    async function save(item) {
+        if (profiles.some(profile => profile.id === item.id)) return;
+        const stored = await request("/mappings",jsonRequest(item));
+        profiles = [...profiles,stored];
+        drafts = drafts.filter(profile => profile.id !== item.id);
+    }
+
+    async function saveDraft(item) {
         await action(async () => {
-            const current = validatedMapping();
-            if (profiles.some(item => item.id === current.id)) throw new Error("This profile ID already exists. Load it or choose a new ID for an edited profile.");
-            const item = await request("/mappings", jsonRequest(current));
-            profiles = [...profiles, item];
-            loadProfile(item);
-            notify("Profile saved. No CSV records have been imported.");
+            await save(normalizeMapping(item,targets,sourceId,columns,!!file));
+            notify("Mapping saved. No CSV records imported.");
         });
     }
 
-    async function importFile() {
+    async function importAll() {
         await action(async () => {
-            const current = validatedMapping();
-            const id = dataset();
-            if (!saved || signature(current) !== saved.signature) throw new Error("Save the mapping first.");
-            if (!file) throw new Error("Choose a CSV file.");
-            resetResults();
-            const body = new FormData();
-            body.append("file", file);
-            notify("Importing full CSV. Keep this page open until the server responds.");
-            const result = await request("/mappings/" + encodeURIComponent(saved.id) + "/import?datasetId=" + encodeURIComponent(id), { method: "POST", body });
-            imported = { signature: signature(current), datasetId, file, result };
-            notify("Import completed.");
+            const plan = importPlan();
+            results = [];
+            await validatePlan(plan);
+            // Save and validate every profile before beginning the first upload.
+            for (const item of plan.items) await save(item);
+            for (const item of plan.items) {
+                notify("Importing " + item.name + "…");
+                const body = new FormData();
+                body.append("file",file);
+                try {
+                    const result = await request("/mappings/" + encodeURIComponent(item.id) + "/import?datasetId=" + encodeURIComponent(plan.dataset),{method:"POST",body});
+                    results = [...results,{id:item.id,name:item.name,result}];
+                } catch (error) {
+                    results = [...results,{id:item.id,name:item.name,error:error.message}];
+                    throw new Error(item.name + ": " + error.message + " Earlier batches may have committed. Later mappings were not started; replay with the same dataset ID.");
+                }
+            }
+            notify("Import completed for all selected mappings.");
         });
     }
 
-    async function initialize() {
+    async function loadHistory(offset = 0) {
         await action(async () => {
-            [targets, profiles] = await Promise.all([request("/targets"), request("/mappings")]);
-            status = "API connected";
+            const data = await request("/sources/history?" + new URLSearchParams({sourceSystem:sourceId,offset,limit:51}));
+            history = data.slice(0,50); historyOffset = offset; historyMore = data.length > 50;
+            view = "history"; editorOpen = false;
         });
-        if (!targets.length) status = "API unavailable";
     }
 
+    function invalidate() { validation = []; results = []; }
     onMount(() => { initialize(); });
 </script>
 
 <svelte:window ondragover={preventFileNavigation} ondrop={preventFileNavigation}/>
 
-<div class="page-heading">
-    <div><p class="eyebrow">DATA INTEGRATION</p><h1>CSV import</h1><p>Connect a source file to your manufacturing data model.</p></div>
-    <span class:error={!targets.length && status === "API unavailable"} class="status" role="status">{status}</span>
-</div>
+<div class="page-heading"><div><p class="eyebrow">DATA INTEGRATION</p><h1>Data import</h1><p>Select a source, choose a file and run its mapping profiles.</p></div><span class="status" role="status">{status}</span></div>
 <div class="workspace-split import-workspace">
     <aside class="workspace-sidebar">
-        <p class="sidebar-label">SOURCE FILE</p>
-        <p class="sidebar-file">{fileName || "No file selected"}</p>
-        {#if file}
-            <dl class="source-properties mt-3"><dt>Size</dt><dd>{(file.size / 1_000_000).toFixed(2)} MB</dd><dt>Columns</dt><dd>{columns.length}</dd><dt>Preview rows</dt><dd>{rows.length}</dd><dt>Format</dt><dd>{matchesPiade(columns) ? "PIADE-compatible" : "CSV"}</dd></dl>
-            <div class="sidebar-divider"></div>
-            <label class="mb-2">Source columns<input type="search" bind:value={columnFilter} placeholder="Filter columns…"></label>
-            <div class="column-list">{#each filteredColumns as column (column)}<div><span class="column-icon">#</span><span class="break-all">{column}</span></div>{:else}<p class="muted">No matching columns.</p>{/each}</div>
-        {:else}<p class="muted mt-2">Choose or drop a file to inspect its structure.</p>{/if}
-        <div class="sidebar-divider"></div>
-        <p class="sidebar-label">CURRENT MAPPING</p>
-        <dl class="source-properties"><dt>Profile</dt><dd>{profile.id || "New profile"}</dd><dt>Target</dt><dd>{profile.target || "Not selected"}</dd><dt>Mapped fields</dt><dd>{Object.keys(mapping.fields).length} / {fields.length}</dd><dt>Dataset</dt><dd>{datasetId || "—"}</dd></dl>
+        <div class="flex items-center justify-between gap-2"><p class="sidebar-label">SOURCES</p><button class="secondary" disabled={busy} onclick={() => { addingSource = true; editorOpen = false; packageOpen = false; }}>+ Add</button></div>
+        <label class="my-2">Filter sources<input type="search" bind:value={sourceFilter} placeholder="Filter sources…"></label>
+        <nav aria-label="Import sources">
+            {#each filteredSources as item (item.id)}
+                <button class:active={item.id === sourceId} disabled={busy} onclick={() => selectSource(item.id)}><Icon name="database"/><span class="min-w-0 break-all">{item.name}</span></button>
+            {:else}<p class="muted">No sources. Add one or load a source package.</p>{/each}
+        </nav>
+        <button class="secondary mt-3 w-full" disabled={busy || !targets.length} onclick={() => { packageOpen = true; addingSource = false; }}>Load mapping JSON</button>
+        <button class="link mt-2 text-xs" disabled={busy || !targets.length} onclick={example}>Load example source package</button>
+        {#if selectedSource}
+            <div class="sidebar-divider"></div><p class="sidebar-label">{selectedSource.id}</p>
+            <nav aria-label="Source workspace"><button class:active={view==="import"} disabled={busy} onclick={() => { view="import"; editorOpen=false; }}>Import plan</button><button class:active={view==="history"} disabled={busy} onclick={() => loadHistory()}>Import history</button></nav>
+            {#if file}
+                <div class="sidebar-divider"></div><p class="sidebar-label">CURRENT FILE</p><p class="sidebar-file">{fileName}</p><p class="muted">{columns.length} columns · {(file.size/1_000_000).toFixed(2)} MB</p>
+                <label class="mt-3">Filter columns<input type="search" bind:value={columnFilter}></label>
+                <div class="column-list">{#each filteredColumns as column (column)}<div><span class="column-icon">#</span><span class="break-all">{column}</span></div>{/each}</div>
+            {/if}
+        {/if}
     </aside>
-    <fieldset disabled={busy} class="workspace-content">
-    <section class="panel" id="source-file">
-        <div class="section-heading"><span class="step">01</span><div><h2>Source file</h2><p>Read columns and sample rows in your browser. The file stays local until import.</p></div></div>
-        <div class="dropzone" class:dragging={dragDepth > 0} role="region" aria-label="CSV file drop area" ondragenter={dragEnter} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropFile}>
-            <strong>{dragDepth > 0 ? "Drop CSV here" : fileName || "Drag and drop a CSV file"}</strong>
-            <span>{fileInfo}</span>
-            <button type="button" class="secondary" onclick={() => fileInput.click()} disabled={busy}>{file ? "Choose another file" : "Choose file"}</button>
-            <input class="sr-only" type="file" id="file" aria-label="Choose CSV file" accept=".csv,text/csv" bind:this={fileInput} onchange={chooseFile}>
-        </div>
-        {#if failed && message}<p class="error mt-2" role="alert">{message}</p>{/if}
-        {#if file}<div id="source-summary" class="muted">{columns.length} columns · {rows.length} sample rows · not uploaded</div><DataTable {columns} {rows}/>{/if}
-    </section>
-    <section class="panel" id="mapping-profile">
-        <div class="section-heading"><span class="step">02</span><div><h2>Mapping profile</h2><p>Choose a saved profile or configure a new one. Each profile maps one target model.</p></div></div>
-        {#if file && matchesPiade(columns)}
-            <div class="notice preset-box">
-                <div><strong>PIADE-compatible CSV</strong><p>Import equipment first, then downtime using the same file. Keep the original dataset ID for a replay.</p></div>
-                <div class="flex flex-wrap gap-2"><button type="button" class="secondary" disabled={!targets.length} onclick={() => loadPreset(piadeEquipment)}>1. Equipment</button><button type="button" class="secondary" disabled={!targets.length} onclick={() => loadPreset(piadeDowntime)}>2. Downtime</button></div>
-            </div>
+    <div class="workspace-content">
+        {#if message}<p id="message" class:error={failed} class="mb-3" role={failed?"alert":"status"}>{message}</p>{/if}
+        {#if addingSource}
+            <section class="panel"><h2>Add source</h2><p>The source ID identifies the upstream namespace. It is not inferred from a filename.</p><form class="fields-grid" onsubmit={registerSource}><label>Source ID<input required maxlength="100" bind:value={newSourceId} placeholder="MES"></label><label>Display name<input required maxlength="200" bind:value={sourceName} placeholder="Manufacturing execution system"></label><div class="actions self-end"><button class="primary" disabled={busy}>Register source</button><button type="button" class="secondary" onclick={() => addingSource=false}>Cancel</button></div></form></section>
         {/if}
-        <div class="profile-toolbar">
-            <label>Saved profiles<select id="profiles" value={selectedProfile} onchange={event => { loadProfile(profiles.find(item => item.id === event.currentTarget.value)); notify(saved ? "Saved profile loaded. To change it, use a new profile ID." : "New profile."); }}><option value="">New profile</option>{#each profiles as item (item.id)}<option value={item.id}>{item.name} · {item.target}</option>{/each}</select></label>
-            <button class="secondary" type="button" onclick={() => { loadProfile(null); notify("New profile."); }}>New profile</button>
-        </div>
-        <div class="fields-grid">
-            <label>Profile ID<input id="profile-id" maxlength="100" bind:value={profile.id} placeholder="piade-downtime-v1"></label>
-            <label>Profile name<input id="profile-name" maxlength="200" bind:value={profile.name} placeholder="PIADE Downtime"></label>
-            <label>Source system<input id="source-system" maxlength="100" bind:value={profile.sourceSystem} placeholder="PIADE"></label>
-            <label>Target model<select id="target" value={profile.target} onchange={changeTarget}><option value="">Choose a model</option>{#each targets as item (item.target)}<option value={item.target}>{item.target}</option>{/each}</select></label>
-            <label>Source revision<input id="revision" maxlength="100" bind:value={profile.sourceRevision}></label>
-            <label>Source record ID column<select id="source-id" bind:value={profile.sourceRecordIdColumn}><option value="">Generated from dataset and row</option>{#each columnOptions(profile.sourceRecordIdColumn) as column}<option value={column}>{column}{columns.includes(column) ? "" : " (not in current file)"}</option>{/each}</select></label>
-        </div>
-        {#if profile.target === "Downtime"}<div class="notice">Downtime references existing equipment. Import the Equipment target first if the machines are not yet in Prodexa.</div>{/if}
-        <div class="bindings">
-            {#if fields.length}
-                <div class="binding-header"><span>Target field</span><span>Mapping type</span><span>Source value</span><span>Conversion</span></div>
-                {#each fields as field (field.name)}
-                    {@const row = bindings[field.name]}
-                    {#if row}
-                        <div class="binding" data-field={field.name}>
-                            <div><strong class="field-name">{field.name}</strong><span class="field-type" class:required={field.required}>{field.convertTo} · {field.required ? "required" : "optional"}</span>{#if field.values?.length}<span class="field-type">{field.values.join(" / ")}</span>{/if}</div>
-                            <label>Source<select class="mode" bind:value={row.mode}><option value="">Not mapped</option><option value="column">CSV column</option><option value="constant">Constant</option>{#if field.name === "id" && field.convertTo === "string"}<option value="generate">Generated ID</option>{/if}</select></label>
-                            <div class="rule">
-                                {#if row.mode === "column"}
-                                    <label>CSV column<select class="source-column" bind:value={row.column}><option value="">Choose a column</option>{#each columnOptions(row.column) as column}<option value={column}>{column}{columns.includes(column) ? "" : " (not in current file)"}</option>{/each}</select></label>
-                                {:else if row.mode === "constant"}
-                                    {#if field.values?.length || field.convertTo === "boolean"}
-                                        <label>Constant<select class="constant" bind:value={row.constant}><option value="">Choose value</option>{#each field.values || ["true", "false"] as value}<option value={value}>{value}</option>{/each}</select></label>
-                                    {:else}<label>Constant<input class="constant" bind:value={row.constant} placeholder="Literal value"></label>{/if}
-                                {:else if row.mode === "generate"}<p class="muted">Stable ID from profile, dataset and source row.</p>{/if}
-                            </div>
-                            <div class="rule">
-                                {#if field.convertTo === "datetime_utc" && ["column", "constant"].includes(row.mode)}
-                                    <label>Source date format<select bind:value={row.sourceFormat}><option value="iso8601">Date with UTC offset</option><option value="utc_naive">Date without offset (UTC)</option><option value="unix_seconds">Unix seconds</option><option value="unix_milliseconds">Unix milliseconds</option></select></label>
-                                {/if}
-                                {#if field.convertTo === "boolean" && row.mode === "column"}<label>True when equal to (optional)<input bind:value={row.equals} placeholder="e.g. scheduled_downtime"></label>{/if}
-                                {#if supportsReference(profile.target, field.name) && ["column", "constant"].includes(row.mode)}<label>External source namespace (optional)<input bind:value={row.referenceSourceSystem} maxlength="100" placeholder="Empty = canonical ID"></label>{/if}
-                            </div>
-                        </div>
-                    {/if}
-                {/each}
-            {:else}<p class="muted">Choose a target model to configure its fields.</p>{/if}
-        </div>
-        <div class="subheading"><div><h3>Row filters</h3><p>All configured filters must match. Enter allowed values on separate lines.</p></div><button class="secondary" type="button" onclick={() => { filters = [...filters, { column: "", values: "" }]; }}>Add filter</button></div>
-        {#each filters as filter, index}
-            <div class="filter-row"><label>CSV column<select bind:value={filter.column}><option value="">Choose a column</option>{#each columnOptions(filter.column) as column}<option value={column}>{column}</option>{/each}</select></label><label>Allowed values<textarea rows="2" bind:value={filter.values}></textarea></label><button class="danger" type="button" onclick={() => { filters = filters.filter((_, position) => position !== index); }}>Remove</button></div>
-        {/each}
-        <details><summary>Mapping JSON</summary><pre>{JSON.stringify(mapping, null, 2)}</pre></details>
-    </section>
-    <section class="panel" id="validate-import">
-        <div class="section-heading"><span class="step">03</span><div><h2>Validate and import</h2><p>Preview uses up to 20 client-parsed rows. Import sends the full CSV to the API.</p></div></div>
-        <label class="dataset">Dataset ID<input id="dataset" maxlength="100" bind:value={datasetId} placeholder="piade-2020-2021"><small>Keep the same ID and row order when replaying the same dataset.</small></label>
-        <div class="actions"><button id="preview" class="secondary" disabled={!file || !rows.length || !targets.length} onclick={previewMapping}>Preview mapping</button><button id="save" class="secondary" disabled={!targets.length || unchanged} onclick={saveProfile}>Save profile</button><button id="import" class="primary" disabled={!file || !unchanged} onclick={importFile}>Import CSV</button></div>
-        <p id="message" role="status" aria-live="polite" class:error={failed}>{message}</p>
-        {#if visiblePreview}
-            <h3>Converted preview</h3>
-            <div class="metrics">{#each [["rowsScanned", "Sample rows"], ["filteredRows", "Filtered"]] as [key, title]}<div class="metric"><span>{title}</span><strong>{Number(visiblePreview[key]).toLocaleString()}</strong></div>{/each}</div>
-            {#if visiblePreview.records.some(record => Object.keys(record.objectReferences || {}).length)}<p class="muted">External identifiers are shown before lookup. Registered aliases are resolved during import.</p>{/if}
-            {#if convertedRows.length}<DataTable columns={convertedColumns} rows={convertedRows}/>{:else}<p>No sample rows matched the filters.</p>{/if}
+        {#if packageOpen}
+            <section class="panel"><h2>Load mapping JSON</h2><p>Paste a mapping, an array of mappings, or a source package. The source namespace in JSON is used explicitly; no origin is inferred from CSV.</p><div class="actions"><button class="secondary" disabled={busy} onclick={() => jsonFile.click()}>Choose JSON file</button><a class="link self-center" href="/examples/piade-source.json" download>Download example package</a><input class="sr-only" type="file" accept=".json,application/json" aria-label="Choose mapping JSON file" bind:this={jsonFile} onchange={chooseJson}></div><label class="mt-3">Mapping or package JSON<textarea id="package-json" class="json-editor" rows="12" spellcheck="false" bind:value={packageText} disabled={busy}></textarea></label><div class="actions"><button class="primary" disabled={busy || !packageText.trim()} onclick={loadPackage}>Load profiles</button><button class="secondary" disabled={busy} onclick={() => packageOpen=false}>Cancel</button></div></section>
         {/if}
-        {#if visibleImport}
-            <h3>Import result</h3>
-            <div class="metrics">{#each [["rowsScanned", "Rows scanned"], ["filteredRows", "Filtered"], ["importedCount", "Imported"], ["skippedCount", "Unchanged / skipped"]] as [key, title]}<div class="metric"><span>{title}</span><strong>{Number(visibleImport[key]).toLocaleString()}</strong></div>{/each}</div>
+        {#if !selectedSource}
+            <section class="panel"><h2>Choose a data source</h2><p>Register a source in the sidebar, or load an existing mapping JSON. The same source may provide multiple files and mapping profiles.</p></section>
+        {:else if view === "history"}
+            <section class="panel"><div class="section-heading"><div><h2>Import history · {selectedSource.name}</h2><p>One entry per CSV profile execution. Failed attempts may have committed earlier batches.</p></div><button class="secondary ml-auto" disabled={busy} onclick={() => loadHistory(historyOffset)}>Refresh</button></div><div class="table-scroll"><table><thead><tr><th>Started (UTC)</th><th>File</th><th>Dataset</th><th>Profile</th><th>Status</th><th>Imported</th><th>Skipped</th><th>Error</th></tr></thead><tbody>{#each history as item (item.id)}<tr><td>{item.startedAt}</td><td>{item.fileName}</td><td>{item.datasetId}</td><td>{item.mappingId}</td><td>{item.status}</td><td>{item.importedCount ?? "—"}</td><td>{item.skippedCount ?? "—"}</td><td title={item.error || ""}>{item.error || "—"}</td></tr>{:else}<tr><td colspan="8">No recorded executions yet.</td></tr>{/each}</tbody></table></div><div class="actions"><button class="secondary" disabled={busy || !historyOffset} onclick={() => loadHistory(Math.max(0,historyOffset-50))}>Previous</button><button class="secondary" disabled={busy || !historyMore} onclick={() => loadHistory(historyOffset+50)}>Next</button></div></section>
+        {:else if editorOpen}
+            <MappingEditor initial={editing} {sourceId} {targets} {columns} hasFile={!!file} onaccept={acceptMapping} oncancel={() => editorOpen=false}/>
+        {:else}
+            <fieldset disabled={busy}>
+                <section class="panel"><div class="section-heading"><span class="step">01</span><div><h2>Source file · {selectedSource.name}</h2><p>Only a small sample is read locally before upload.</p></div></div>
+                    <div class="dropzone" class:dragging={dragDepth > 0} role="region" aria-label="CSV file drop area" ondragenter={dragEnter} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropFile}><strong>{dragDepth > 0 ? "Drop CSV here" : fileName || "Drag and drop a CSV file"}</strong><span>{fileInfo}</span><button type="button" class="secondary" onclick={() => fileInput.click()}>{file?"Choose another file":"Choose file"}</button><input class="sr-only" type="file" id="file" aria-label="Choose CSV file" accept=".csv,text/csv" bind:this={fileInput} onchange={chooseFile}></div>
+                    {#if file}<details><summary>{columns.length} columns · {rows.length} sample rows · not uploaded</summary><DataTable {columns} {rows}/></details>{/if}
+                    <label class="dataset mt-3">Dataset ID<input id="dataset" maxlength="100" bind:value={datasetId} oninput={invalidate} placeholder="Stable dataset identifier"><small>Keep this ID and row order unchanged when replaying the same dataset.</small></label>
+                </section>
+                <section class="panel"><div class="section-heading"><span class="step">02</span><div><h2>Mapping profiles</h2><p>Select what to extract. Each mapping applies to the same file. Profiles belong to {sourceId}.</p></div><button class="secondary ml-auto" onclick={() => openEditor()}>+ New mapping</button><button class="secondary" onclick={() => packageOpen=true}>Load mapping JSON</button></div>
+                    <div class="table-scroll"><table><thead><tr><th>Use</th><th>Profile</th><th>Target</th><th>Status</th><th>Actions</th></tr></thead><tbody>{#each available as item (item.id)}
+                        {@const saved = profiles.some(profile => profile.id === item.id)}
+                        <tr><td><input type="checkbox" aria-label={"Use " + item.name} checked={queue.includes(item.id)} onchange={event => toggle(item.id,event.currentTarget.checked)}></td><td>{item.name}<small class="block">{item.id}</small></td><td>{item.target}</td><td>{saved?"Saved":"Draft"}</td><td><div class="flex gap-2"><button class="link" onclick={() => openEditor(item,saved)}>{saved?"Copy / edit":"Edit"}</button><button class="link" onclick={() => exportMapping(item)}>Export JSON</button>{#if !saved}<button class="link" onclick={() => saveDraft(item)}>Save</button><button class="link" onclick={() => removeDraft(item.id)}>Remove</button>{/if}</div></td></tr>
+                    {:else}<tr><td colspan="5" class="muted">No profiles for this source. Create one or load JSON.</td></tr>{/each}</tbody></table></div>
+                </section>
+                <section class="panel"><div class="section-heading"><span class="step">03</span><div><h2>Import plan</h2><p>Mappings run in the displayed order. Put referenced objects before dependent records (for example Equipment before Downtime).</p></div></div>
+                    {#each chosen as item,index (item.id)}<div class="plan-row"><span class="step">{index+1}</span><span class="flex-1">{item.name} · {item.target}</span><button class="secondary" aria-label={"Move " + item.name + " up"} disabled={index===0} onclick={() => move(index,-1)}>↑</button><button class="secondary" aria-label={"Move " + item.name + " down"} disabled={index===chosen.length-1} onclick={() => move(index,1)}>↓</button></div>{:else}<p class="muted">Select mapping profiles above.</p>{/each}
+                    <div class="actions"><button id="preview" class="secondary" disabled={!file || !chosen.length} onclick={previewAll}>Validate all</button><button id="import" class="primary" disabled={!file || !chosen.length} onclick={importAll}>Import all</button></div>
+                    <p class="footnote">Import validates the sample, saves draft profiles, then uploads the file once per selected profile. Each server batch commits independently. A failure stops later profiles.</p>
+                </section>
+                {#each validation as item (item.id)}<section class="panel"><h2>Preview · {item.name}</h2><p>{item.result.rowsScanned} sample rows · {item.result.filteredRows} filtered · {item.result.records.length} converted</p>{#if item.result.records.length}<details><summary>Converted records</summary><DataTable columns={[...new Set(item.result.records.flatMap(record => Object.keys(record.data)))]} rows={item.result.records.map(record => record.data)}/></details>{/if}</section>{/each}
+                {#if results.length}<section class="panel"><h2>Import results</h2><div class="table-scroll"><table><thead><tr><th>Profile</th><th>Scanned</th><th>Filtered</th><th>Imported</th><th>Skipped</th><th>Status</th></tr></thead><tbody>{#each results as item (item.id)}<tr><td>{item.name}</td><td>{item.result?.rowsScanned ?? "—"}</td><td>{item.result?.filteredRows ?? "—"}</td><td>{item.result?.importedCount ?? "—"}</td><td>{item.result?.skippedCount ?? "—"}</td><td>{item.error || "Completed"}</td></tr>{/each}</tbody></table></div></section>{/if}
+            </fieldset>
         {/if}
-        <p class="footnote">Each import batch commits independently. Correct errors and replay the same dataset to skip unchanged records.</p>
-    </section>
-    </fieldset>
+    </div>
 </div>
