@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Prodexa.Core.Objects;
 using Prodexa.Objects.Services;
+using Prodexa.Objects.Models;
+using Prodexa.Persistence;
 
 namespace Prodexa.Objects.Controllers;
 
@@ -10,7 +12,7 @@ namespace Prodexa.Objects.Controllers;
 /// </summary>
 [ApiController]
 [Route("api")]
-public sealed class ObjectsController(ObjectQueryService objects) : ControllerBase
+public sealed class ObjectsController(ObjectQueryService objects, ObjectGraphService graph) : ControllerBase
 {
     /// <summary>
     /// Lists registered object types.
@@ -106,6 +108,26 @@ public sealed class ObjectsController(ObjectQueryService objects) : ControllerBa
             return NotFound();
 
         return Ok(parameters);
+    }
+
+    /// <summary>
+    /// Traverses production relationships in AGE and returns the reached objects and edges.
+    /// </summary>
+    [HttpGet("objects/{id}/graph")]
+    public async Task<ActionResult<ObjectGraph>> GetGraph(string id, [FromQuery] int depth = 2, [FromQuery] string direction = "both", [FromQuery] int limit = 500, CancellationToken cancellationToken = default)
+    {
+        if (depth is < 0 or > 5 || limit is < 1 or > 500)
+            return BadRequest("Specify depth between 0 and 5 and limit between 1 and 500.");
+
+        if (direction is not ("outgoing" or "incoming" or "both"))
+            return BadRequest("Specify direction outgoing, incoming or both.");
+
+        var result = await graph.GetGraphAsync(id, depth, Enum.Parse<GraphDirection>(direction, ignoreCase: true), limit, cancellationToken);
+
+        if (result is null)
+            return NotFound();
+
+        return Ok(result);
     }
 
     /// <summary>
