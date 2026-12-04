@@ -6,6 +6,7 @@
     <Project Path="Prodexa.Equipment/Prodexa.Equipment.csproj" />
     <Project Path="Prodexa.Materials/Prodexa.Materials.csproj" />
     <Project Path="Prodexa.Importing/Prodexa.Importing.csproj" />
+    <Project Path="Prodexa.Objects/Prodexa.Objects.csproj" />
     <Project Path="Prodexa.Persistence/Prodexa.Persistence.csproj" />
     <Project Path="Prodexa.Production/Prodexa.Production.csproj" />
   </Folder>

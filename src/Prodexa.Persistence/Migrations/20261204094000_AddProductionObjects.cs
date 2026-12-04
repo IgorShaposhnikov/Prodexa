@@ -145,7 +145,7 @@ namespace Prodexa.Persistence.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_object_parameters_parameter_definitions_ParameterId_ValueKind",
+                        name: "FK_object_parameters_parameter_definitions_ParameterId_ValueKi~",
                         columns: item => new { item.ParameterId, item.ValueKind },
                         principalTable: "parameter_definitions",
                         principalColumns: new[] { "Id", "ValueKind" },

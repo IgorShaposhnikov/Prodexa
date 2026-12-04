@@ -30,11 +30,15 @@ materialsModule.AddServices(builder.Services);
 var importingModule = new Prodexa.Importing.ModuleInitializer();
 importingModule.AddServices(builder.Services);
 
+var objectsModule = new Prodexa.Objects.ModuleInitializer();
+objectsModule.AddServices(builder.Services);
+
 builder.Services.AddControllers()
     .AddApplicationPart(typeof(Prodexa.Production.ModuleInitializer).Assembly)
     .AddApplicationPart(typeof(Prodexa.Equipment.ModuleInitializer).Assembly)
     .AddApplicationPart(typeof(Prodexa.Materials.ModuleInitializer).Assembly)
-    .AddApplicationPart(typeof(Prodexa.Importing.ModuleInitializer).Assembly);
+    .AddApplicationPart(typeof(Prodexa.Importing.ModuleInitializer).Assembly)
+    .AddApplicationPart(typeof(Prodexa.Objects.ModuleInitializer).Assembly);
 
 var app = builder.Build();
 

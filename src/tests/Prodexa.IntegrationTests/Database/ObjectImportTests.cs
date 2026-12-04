@@ -71,6 +71,32 @@ public sealed class ObjectImportTests(PostgreSqlFixture database)
         Assert.Equal(0, replay.ImportedCount);
         Assert.Equal(batch.Records.Count, replay.SkippedCount);
 
+        var objects = await client.GetFromJsonAsync<List<ProductionObject>>($"/api/objects?typeId={typeId}&search={objectId}&limit=1");
+        Assert.NotNull(objects);
+        Assert.Equal(objectId, Assert.Single(objects).Id);
+
+        var detail = await client.GetFromJsonAsync<ProductionObject>($"/api/objects/{equipmentObjectId}");
+        Assert.NotNull(detail);
+        Assert.Equal(equipmentId, detail.EquipmentId);
+
+        var relations = await client.GetFromJsonAsync<List<ObjectRelation>>($"/api/objects/{objectId}/relations");
+        Assert.NotNull(relations);
+        Assert.Equal(relationId, Assert.Single(relations).Id);
+
+        var incoming = await client.GetFromJsonAsync<List<ObjectRelation>>($"/api/objects/{equipmentObjectId}/relations");
+        Assert.NotNull(incoming);
+        Assert.Equal(relationId, Assert.Single(incoming).Id);
+
+        var history = await client.GetFromJsonAsync<List<ObjectParameter>>($"/api/objects/{objectId}/parameters?parameterId={parameterId}");
+        Assert.NotNull(history);
+        Assert.Equal(2, history.Count);
+        Assert.Equal(1150.5m, history[0].NumberValue);
+        Assert.Equal(1200.25m, history[1].NumberValue);
+
+        var page = await client.GetFromJsonAsync<List<ObjectParameter>>($"/api/objects/{objectId}/parameters?offset=1&limit=1");
+        Assert.NotNull(page);
+        Assert.Equal(1200.25m, Assert.Single(page).NumberValue);
+
         await using var context = database.CreateContext();
         var relation = await context.ObjectRelations.SingleAsync(item => item.Id == relationId);
         Assert.Equal(objectId, relation.FromObjectId);
@@ -185,6 +211,40 @@ public sealed class ObjectImportTests(PostgreSqlFixture database)
         await using var context = database.CreateContext();
         Assert.False(await context.ProductionObjects.AnyAsync(item => item.Id == objectId));
         Assert.False(await context.SourceRecords.AnyAsync(item => item.SourceSystem == batch.SourceSystem));
+    }
+
+    /// <summary>
+    /// Unknown objects are not confused with empty histories.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("/parameters")]
+    [InlineData("/relations")]
+    public async Task ObjectQueries_ReturnNotFoundForUnknownObject(string path)
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync($"/api/objects/missing-{Guid.NewGuid():N}{path}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>
+    /// Object listing rejects invalid paging boundaries.
+    /// </summary>
+    [Theory]
+    [InlineData(-1, 10)]
+    [InlineData(0, 0)]
+    [InlineData(0, 501)]
+    public async Task ObjectQueries_RejectInvalidPaging(int offset, int limit)
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync($"/api/objects?offset={offset}&limit={limit}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
