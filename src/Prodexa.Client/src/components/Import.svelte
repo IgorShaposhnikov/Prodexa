@@ -155,7 +155,7 @@
                 if (![...profiles,...drafts].some(profile => profile.id === item.id)) drafts = [...drafts,item];
                 if (!queue.includes(item.id)) queue = [...queue,item.id];
             }
-            packageOpen = false; packageText = ""; validation = []; results = [];
+            packageOpen = false; packageText = ""; validation = []; results = []; editorOpen = false; view = "import";
             notify(items.length + " mapping(s) loaded. Choose the CSV file and validate the import plan.");
         });
     }

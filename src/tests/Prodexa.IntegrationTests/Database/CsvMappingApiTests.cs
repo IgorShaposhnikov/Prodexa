@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Prodexa.Equipment.Models;
+using Prodexa.Core.Importing;
 using Prodexa.Importing.Models;
 using Prodexa.Persistence;
 using Xunit;
@@ -481,6 +482,76 @@ public sealed class CsvMappingApiTests(PostgreSqlFixture database)
         file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
         multipart.Add(file, "file", "sample.csv");
         return multipart;
+    }
+
+    /// <summary>
+    /// Source registrations survive independent requests and CSV history distinguishes completed
+    /// executions, idempotent replays, and failures without inventing partial counts.
+    /// </summary>
+    [Fact]
+    public async Task ImportWorkspace_PersistsSourcesAndCsvExecutionHistory()
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var sourceId = $"source-{suffix}";
+        var profileId = $"profile-{suffix}";
+        var machineId = $"machine-{suffix}";
+
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        var registration = await client.PostAsJsonAsync("/api/import/sources", new ImportSourceInfo(sourceId, "Test source"));
+        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
+
+        var sources = await client.GetFromJsonAsync<List<ImportSourceInfo>>("/api/import/sources");
+        Assert.NotNull(sources);
+        Assert.Equal("Test source", Assert.Single(sources, item => item.Id == sourceId).Name);
+
+        var profile = new CsvMappingDefinition
+        {
+            Id = profileId,
+            Name = "Equipment",
+            SourceSystem = sourceId,
+            Target = "Equipment",
+            SourceRecordIdColumn = "machine",
+            Fields = new Dictionary<string, CsvFieldMapping>
+            {
+                ["id"] = new() { Column = "machine" }
+            }
+        };
+
+        var created = await client.PostAsJsonAsync("/api/import/mappings", profile);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var url = $"/api/import/mappings/{profileId}/import?datasetId=test";
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent($"machine\n{machineId}\n", Encoding.UTF8, "text/csv"), "file", "sample.csv");
+            var response = await client.PostAsync(url, form);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        using var invalid = new MultipartFormDataContent();
+        invalid.Add(new StringContent("wrong\nvalue\n", Encoding.UTF8, "text/csv"), "file", "invalid.csv");
+        var failure = await client.PostAsync(url, invalid);
+        Assert.Equal(HttpStatusCode.BadRequest, failure.StatusCode);
+
+        var history = await client.GetFromJsonAsync<List<CsvImportRun>>($"/api/import/sources/history?sourceSystem={sourceId}");
+        Assert.NotNull(history);
+        Assert.Equal(3, history.Count);
+
+        var completed = history.Where(item => item.Status == "Completed").ToList();
+        Assert.Equal(2, completed.Count);
+        Assert.Equal(1, completed.Sum(item => item.ImportedCount));
+        Assert.Equal(1, completed.Sum(item => item.SkippedCount));
+        Assert.All(completed, item => Assert.Equal("sample.csv", item.FileName));
+
+        var failed = Assert.Single(history, item => item.Status == "Failed");
+        Assert.NotNull(failed.Error);
+        Assert.Null(failed.ImportedCount);
+        Assert.NotNull(failed.FinishedAt);
+        Assert.Equal("invalid.csv", failed.FileName);
+        Assert.All(history, item => Assert.Equal(profileId, item.MappingId));
     }
 
     private CsvMappingDefinition CreateDowntimeMapping(string id, string sourceSystem)

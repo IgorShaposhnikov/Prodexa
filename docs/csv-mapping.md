@@ -4,20 +4,26 @@ Prodexa can map columns from an arbitrary CSV into a supported manufacturing mod
 
 ## CSV mapping workspace
 
-After starting the AppHost, open `http://localhost:5081/`. The built-in workspace uses the same API documented below. It reads a bounded CSV prefix in the browser, loads available target fields and saved profiles, builds a mapping interactively, previews conversions on the server and imports only after the user selects Import CSV. Existing saved profiles are immutable: use a new profile ID for changes. Node.js and npm are prerequisites; Aspire starts the Svelte workspace automatically. The sample reader supports comma-separated files with quoted fields; preview is limited to the first 20 complete records from the first MiB. Full imports retain the existing 75 MB limit and batch semantics.
+Start the AppHost and open http://localhost:5081/. In Data import, register or select a source. The source ID is the upstream identity namespace; it is not inferred from the filename. Existing namespaces from saved mappings and accepted source records are listed alongside explicit registrations.
+
+Select a CSV, then select or create mapping profiles for that source. Use the separate Visual editor or JSON editor to configure one mapping, or Load mapping JSON to paste/upload a single mapping, an array of mappings, or a source package. A package contains `source: { id, name }` and an ordered `mappings` array. Each mapping must have the same sourceSystem. Profiles can be exported individually. Saved profiles are immutable; use Copy / edit with a new ID for changes.
+
+Select the mappings to execute and arrange them in dependency order. Validate all previews the first 20 consecutive rows without database writes. Import all validates the sample, saves drafts, and uploads the CSV once per selected profile in order. The first failed profile stops the plan; earlier committed batches remain. Use the original profile IDs, dataset ID and row order to replay the same dataset. The preview does not validate the entire file. The 75 MB file limit and 128 KiB preview limit are unchanged.
+
+Import history records one server-side execution per CSV profile, including replays and failures. Failed attempts have unknown counts, since earlier batches may have committed. A process interrupted before recording its result can remain Running. Older uploads are not reconstructed as import jobs.
 
 ## PIADE file from the intermediate defense
 
-Open Data import and select the original raw_data.csv (or a renamed copy). When the required columns are present, the editor offers two editable presets. Choose Equipment, preview, save and import; then choose Downtime, preview, save and import the same file. The downtime preset uses piade-downtime-v2, ISO 8601 offset timestamps, fractional Unix seconds and a filter for both downtime categories. Use the same dataset ID and mapping profile as the original import when replaying existing data. Do not change a saved profile or dataset ID merely to bypass a conflict. No upload occurs until Import CSV is selected.
+In Data import, use Load example source package, inspect the JSON and select Load profiles. This registers PIADE if necessary and adds the two ordinary profiles to the import plan; it does not import data. Alternatively load [the package](../src/Prodexa.Client/public/examples/piade-source.json) via Load mapping JSON. Choose raw_data.csv, set the dataset ID to piade-full when replaying the defense dataset, then choose Validate all and Import all. Equipment must run before Downtime. The package uses the same piade-equipment-v1 and piade-downtime-v2 identifiers, offset timestamps, fractional Unix seconds and filters for both downtime categories. No source is inferred from the CSV.
 
-The original file inspected during development contains 429394 records and 49342406 bytes. It is not committed to the repository. Browser CI uses a small representative excerpt of its actual rows to check both import stages. Full-file import performance is not established by that test.
+The full original file is not committed. Browser CI uses a small representative excerpt; full-file import performance is not established by this test.
 
 ## Browser and API workflow
 
 Start the development AppHost with `dotnet run --project src/Prodexa.AppHost`, then open **http://localhost:5080/swagger** to test the HTTP endpoints.
 
 1. **Browser only:** use the File API and a CSV parser to read column headers and the first 10–20 rows locally. The file is not uploaded during configuration.
-2. `GET /api/import/targets` — list supported Prodexa models, fields, required flags, conversion types and enum values.
+2. `GET /api/import/sources` lists namespaces; `POST /api/import/sources` registers one, and `GET /api/import/sources/history?sourceSystem=PIADE` lists recent CSV executions. `GET /api/import/targets` — list supported Prodexa models, fields, required flags, conversion types and enum values.
 3. **Browser only:** let the user bind columns to target fields and assemble the mapping JSON. The target property name is the key; `column` is the source CSV header.
 4. `POST /api/import/mappings/preview` — send the **unsaved mapping** and up to 20 locally parsed rows as JSON to validate conversion using the real backend engine. It does not write to PostgreSQL.
 5. `POST /api/import/mappings` — validate and save the completed profile in PostgreSQL. `GET /api/import/mappings` and `GET /api/import/mappings/{id}` load existing definitions.

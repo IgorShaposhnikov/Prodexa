@@ -51,7 +51,7 @@ export function buildMapping(profile, fields, bindings, filters, columns, hasFil
         if (row.mode === "column") {
             binding.column = row.column;
             checkColumn(row.column, field.name);
-            if (field.convertTo === "boolean" && (row.equalsEnabled || row.equals)) binding.equals = row.equals;
+            if (field.convertTo === "boolean" && (row.equalsEnabled ?? Boolean(row.equals))) binding.equals = row.equals;
         } else if (row.mode === "constant") {
             if (validate && !row.constant && field.convertTo !== "string") throw new Error("Specify a constant for " + field.name + ".");
             binding.constant = row.constant;
