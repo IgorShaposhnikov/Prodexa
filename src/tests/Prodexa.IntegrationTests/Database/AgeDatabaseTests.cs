@@ -150,7 +150,7 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
             SELECT result::text FROM ag_catalog.cypher('prodexa', $$
                 MATCH (n) WHERE n.id = $id
                 RETURN count(n)
-            $, $1) AS (result ag_catalog.agtype)
+            $$, $1) AS (result ag_catalog.agtype)
             """, verificationTransaction.Connection, verificationTransaction);
 
         query.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Unknown, Value = JsonSerializer.Serialize(new { id = equipmentId }) });
