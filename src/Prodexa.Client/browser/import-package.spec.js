@@ -47,6 +47,8 @@ for (const method of ["paste", "file"]) {
             }
         }
         await load();
+        await page.getByRole("button",{name:"Move PIADE machine downtime up"}).click();
+        await expect(page.locator(".plan-row").first()).toContainText("Downtime");
         await load();
         await page.getByRole("button",{name:"Validate all"}).click();
         await expect(page.locator("#message")).toContainText("All selected mappings validated");

@@ -201,6 +201,10 @@ test("column mapper keeps duplicate assignments aligned and supports searchable 
     await page.getByRole("option",{name:"scheduled_downtime",exact:true}).click();
     await expect(downtime.getByRole("button",{name:"Remove downtime",exact:true})).toBeVisible();
     await expect(downtime.getByRole("button",{name:"Remove scheduled_downtime",exact:true})).toBeVisible();
+    const tagControl = downtime.locator("[data-tag-control]");
+    await expect(tagControl.getByRole("button",{name:"Remove downtime",exact:true})).toBeVisible();
+    await expect(tagControl.getByRole("button",{name:"Remove scheduled_downtime",exact:true})).toBeVisible();
+    await expect(tagControl.getByRole("combobox")).toHaveValue("");
     await expect(downtime.getByText("Blank CSV value",{exact:true})).toHaveCount(0);
     const fieldX = async scope => (await scope.getByRole("combobox").nth(1).boundingBox()).x;
     expect(Math.abs(await fieldX(row("machine").first()) - await fieldX(row("alarm")))).toBeLessThan(1);

@@ -42,6 +42,7 @@
     let status = $state("Connecting…");
     let message = $state("");
     let failed = $state(false);
+    let toast = $state(null);
     let results = $state([]);
     let validation = $state([]);
     let history = $state([]);
@@ -55,12 +56,17 @@
     let available = $derived([...sourceProfiles, ...drafts.filter(item => item.sourceSystem === sourceId)]);
     let chosen = $derived(queue.map(id => available.find(item => item.id === id)).filter(Boolean));
 
-    function notify(text, error = false) { message = text; failed = error; }
+    function notify(text, error = false) {
+        message = text;
+        failed = error;
+        if (error || text === "Import completed for all selected mappings.") toast = {text,error};
+    }
     async function request(path, init = {}) { return readResponse(await fetch("/api/import" + path, init), path === "/mappings" ? parseMappingJson : JSON.parse); }
     function jsonRequest(body) { return { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) }; }
     async function action(callback) {
         if (busy) return;
         busy = true;
+        toast = null;
         try { await callback(); }
         catch (error) { notify(error.message || String(error), true); }
         finally { busy = false; }
@@ -172,10 +178,13 @@
             selectSource(id);
             for (const item of items) {
                 if (![...profiles,...drafts].some(profile => profile.id === item.id)) drafts = [...drafts,item];
-                if (!queue.includes(item.id)) queue = [...queue,item.id];
             }
+            // Loading a package selects precisely its profiles, in the declared order.
+            queue = items.map(item => item.id);
             packageOpen = false; packageText = ""; validation = []; results = []; editorOpen = false; view = "import";
             notify(items.length + " mapping(s) loaded. " + (file ? "Validate the import plan." : "Choose the CSV file and validate the import plan."));
+            await tick();
+            document.getElementById("import-plan")?.scrollIntoView({block:"start"});
         });
     }
 
@@ -307,8 +316,12 @@
             notify("Validating " + item.name + "…");
             const payload = jsonRequest({ mapping:item, datasetId:plan.dataset, rows:$state.snapshot(rows) });
             if (new TextEncoder().encode(payload.body).length > 131_072) throw new Error("Sample exceeds the API preview limit (128 KiB).");
-            const result = await request("/mappings/preview",payload);
-            validation = [...validation,{ id:item.id, name:item.name, result }];
+            try {
+                const result = await request("/mappings/preview",payload);
+                validation = [...validation,{ id:item.id, name:item.name, result }];
+            } catch (error) {
+                throw new Error(item.name + " (" + item.id + ") · Preview: " + error.message);
+            }
         }
     }
 
@@ -371,6 +384,13 @@
 
 <svelte:window ondragover={preventFileNavigation} ondrop={preventFileNavigation}/>
 
+{#if toast}
+    <div class="fixed bottom-12 right-3 z-[60] flex max-h-[60dvh] w-[min(440px,calc(100vw-24px))] items-start gap-3 overflow-auto rounded-md border bg-[var(--surface)] p-3 shadow-lg" style:border-color={toast.error ? "var(--danger)" : "var(--success)"} role={toast.error ? "alert" : "status"} aria-label="Import notification">
+        <div class="min-w-0 flex-1"><strong style:color={toast.error ? "var(--danger)" : "var(--success)"}>{toast.error ? "Import error" : "Import completed"}</strong><p class="mt-1 break-words text-ink">{toast.text}</p></div>
+        <button class="icon-button shrink-0" aria-label="Dismiss notification" onclick={() => toast = null}>×</button>
+    </div>
+{/if}
+
 <div class="page-heading"><div><p class="eyebrow">DATA INTEGRATION</p><h1>Data import</h1><p>Choose a CSV file, identify its source and run the mapping profiles.</p></div><span class="status" role="status">{status}</span></div>
 <div class="workspace-split import-workspace">
     <aside class="workspace-sidebar">
@@ -394,7 +414,7 @@
         {/if}
     </aside>
     <div class="workspace-content">
-        {#if message}<p id="message" class:error={failed} class="mb-3" role={failed?"alert":"status"}>{message}</p>{/if}
+        {#if message}<p id="message" class:error={failed} class="mb-3" role={failed?"note":"status"}>{message}</p>{/if}
         {#if view === "import" && !editorOpen}
             <fieldset disabled={busy}>
                 <section class="panel"><div class="section-heading"><span class="step">01</span><div><h2>Source file{selectedSource ? " · " + selectedSource.name : ""}</h2><p>Only a small sample is read locally before upload.</p></div></div>
@@ -444,7 +464,7 @@
                     {:else}<tr><td colspan="5" class="muted">No profiles for this source. Create one or load JSON.</td></tr>{/each}</tbody></table></div>
                 </section>
                 <section id="import-plan" class="panel"><div class="section-heading"><span class="step">04</span><div><h2>Import plan</h2><p>Mappings run in the displayed order. Put referenced objects before dependent records (for example Equipment before Downtime).</p></div></div>
-                    {#each chosen as item,index (item.id)}<div class="plan-row"><span class="step">{index+1}</span><span class="flex-1">{item.name} · {item.target}</span><button class="secondary" aria-label={"Move " + item.name + " up"} disabled={index===0} onclick={() => move(index,-1)}>↑</button><button class="secondary" aria-label={"Move " + item.name + " down"} disabled={index===chosen.length-1} onclick={() => move(index,1)}>↓</button></div>{:else}<p class="muted">Select mapping profiles above.</p>{/each}
+                    {#each chosen as item,index (item.id)}<div class="plan-row"><span class="step">{index+1}</span><span class="min-w-0 flex-1 break-words">{item.name} · {item.target}</span><button class="secondary" aria-label={"Move " + item.name + " up"} disabled={index===0} onclick={() => move(index,-1)}>↑</button><button class="secondary" aria-label={"Move " + item.name + " down"} disabled={index===chosen.length-1} onclick={() => move(index,1)}>↓</button></div>{:else}<p class="muted">Select mapping profiles above.</p>{/each}
                     <div class="actions"><button id="preview" class="secondary" disabled={!file || !chosen.length} onclick={previewAll}>Validate all</button><button id="import" class="primary" disabled={!file || !chosen.length} onclick={importAll}>Import all</button></div>
                     <p class="footnote">Import validates the sample, saves draft profiles, then uploads the file once per selected profile. Each server batch commits independently. A failure stops later profiles.</p>
                 </section>

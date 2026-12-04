@@ -102,7 +102,7 @@
                 <Select label={row.column + " field"} bind:value={() => row.field, value => chooseField(row.key,value)} disabled={disabled || !row.target} options={[{value:"",label:"Choose field"},...destinationFields(row)]}/>
                 <div class="grid grid-cols-2 gap-1"><button class="secondary h-8 px-0!" aria-label={"Add destination for " + row.column} onclick={() => duplicate(row)} {disabled}>+</button>{#if row.mode !== "column" || assignments.filter(item => item.column === row.column && item.mode === "column").length > 1}<button class="secondary h-8 px-0!" aria-label={"Remove assignment " + row.key} onclick={() => assignments = assignments.filter(item => item.key !== row.key)} {disabled}>×</button>{/if}</div>
                 {#if field && row.mode !== "generate" && (row.mode === "constant" || field.convertTo === "datetime_utc" || (field.convertTo === "boolean" && row.mode === "column") || supportsReference(row.target,row.field))}
-                    <div class="col-start-2 col-end-4 grid min-w-0 grid-cols-2 items-end gap-2.5 max-[820px]:col-span-full">
+                    <div class="col-start-2 col-end-4 grid min-w-0 grid-cols-2 items-end gap-2.5 max-[820px]:col-span-full max-[820px]:col-start-auto max-[820px]:col-end-auto max-[480px]:grid-cols-1">
                         {#if row.mode === "constant"}
                             {#if field.values?.length || field.convertTo === "boolean"}<label>Constant<Select label={row.target+"."+row.field+" constant"} bind:value={row.constant} options={[{value:"",label:"Choose value"},...(field.values || ["true","false"]).map(value=>({value,label:value}))]} {disabled}/></label>
                             {:else}<label>Constant<input bind:value={row.constant} {disabled}></label>{/if}

@@ -15,14 +15,14 @@
 </script>
 <div class="min-w-0">
     {#if multiple}
-        <Select bind:value={() => null, add} options={options.filter(item => !values.includes(item.value))} {label} {disabled} allowCustom placeholder="Choose or type another value"/>
-        {#if values.length}
-            <div class="mt-1 flex flex-wrap gap-1">
-                {#each values as item,index (item)}
-                    <span class="inline-flex max-w-full items-center gap-1 rounded border border-line px-2 py-1 text-xs"><span class="break-all">{item === "" ? "Blank CSV value" : item}</span><button type="button" class="text-muted hover:text-ink" aria-label={"Remove " + item} onclick={() => remove(index)} {disabled}>×</button></span>
-                {/each}
-            </div>
-        {/if}
+        {#snippet tags()}
+            {#each values as item,index (item)}
+                <span class="inline-flex max-w-full min-w-0 items-center gap-1 rounded border border-line bg-[var(--selected)] px-1.5 py-0.5 text-xs text-ink"><span class="min-w-0 break-all">{item === "" ? "Blank CSV value" : item}</span><button type="button" class="shrink-0 text-muted hover:text-ink" aria-label={"Remove " + item} onclick={() => remove(index)} {disabled}>×</button></span>
+            {/each}
+        {/snippet}
+        {#key JSON.stringify(values)}
+            <Select bind:value={() => null, add} options={options.filter(item => !values.includes(item.value))} {label} {disabled} {tags} allowCustom placeholder={values.length ? "Add value…" : "Choose or type a value"}/>
+        {/key}
     {:else}
         <Select bind:value {options} {label} {disabled} allowCustom placeholder="Choose or type a value"/>
     {/if}
