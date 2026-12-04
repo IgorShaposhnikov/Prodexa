@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, final-defense]
   pull_request:
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: apache/age:release_PG17_1.7.0
         env:
           POSTGRES_USER: prodexa
           POSTGRES_PASSWORD: prodexa
