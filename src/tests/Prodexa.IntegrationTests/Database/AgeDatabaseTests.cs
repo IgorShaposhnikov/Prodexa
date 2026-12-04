@@ -77,7 +77,8 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
             query.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Unknown, Value = """{"id":"sheet"}""" });
             await query.PrepareAsync();
 
-            Assert.Equal("\"heat\"", Assert.IsType<string>(await query.ExecuteScalarAsync()));
+            // The explicit agtype-to-text cast returns the unquoted scalar string.
+            Assert.Equal("heat", Assert.IsType<string>(await query.ExecuteScalarAsync()));
 
             query.Parameters[0].Value = """{"id":"missing"}""";
             Assert.Null(await query.ExecuteScalarAsync());
