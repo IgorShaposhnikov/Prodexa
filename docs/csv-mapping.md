@@ -71,7 +71,7 @@ The example in [piade-downtime-mapping.json](../samples/piade-downtime-mapping.j
     "startAt": {
       "column": "interval_start",
       "convertTo": "datetime_utc",
-      "sourceFormat": "utc_naive"
+      "sourceFormat": "iso8601"
     },
     "endAt": {
       "column": "end",
@@ -89,6 +89,8 @@ The example in [piade-downtime-mapping.json](../samples/piade-downtime-mapping.j
   }
 }
 ```
+
+PIADE timestamps in `interval_start` carry an explicit UTC offset; `end` contains Unix seconds, including fractional seconds. The profile preserves that timestamp precision.
 
 The keys under `fields` are properties of the **target Prodexa model**. Thus `startAt` binds to `Downtime.StartAt`, while `column: "interval_start"` names the original CSV header. No separate `binding` field is required.
 
