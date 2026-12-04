@@ -7,6 +7,7 @@
     import MappingEditor from "./MappingEditor.svelte";
     import Icon from "./Icon.svelte";
     import Select from "./Select.svelte";
+    import ColumnMapping from "./ColumnMapping.svelte";
 
     let targets = $state([]);
     let sources = $state([]);
@@ -118,6 +119,16 @@
         if (!queue.includes(item.id)) queue = [...queue,item.id];
         editorOpen = false; validation = []; results = [];
         notify("Mapping added to the import plan. It is not saved yet.");
+    }
+
+    function acceptColumns(items) {
+        for (const item of items) {
+            if ([...profiles,...drafts].some(profile => profile.id === item.id)) throw new Error("Profile ID '" + item.id + "' is already in use. Choose a different ID.");
+        }
+        drafts = [...drafts,...items];
+        queue = [...queue,...items.map(item => item.id)];
+        validation = []; results = [];
+        notify(items.length + " mapping(s) added. Check the execution order and choose Validate all.");
     }
 
     function removeDraft(id) {
@@ -382,8 +393,13 @@
         {#if packageOpen}
             <section class="panel"><h2>Load mapping JSON</h2><p>Paste a mapping, an array of mappings, or a source package. The source namespace in JSON is used explicitly; no origin is inferred from CSV.</p><div class="actions"><button class="secondary" disabled={busy} onclick={() => jsonFile.click()}>Choose JSON file</button><a class="link self-center" href="/examples/piade-source.json" download>Download example package</a><input class="sr-only" type="file" accept=".json,application/json" aria-label="Choose mapping JSON file" bind:this={jsonFile} onchange={chooseJson}></div><label class="mt-3">Mapping or package JSON<textarea id="package-json" class="json-editor" rows="12" spellcheck="false" bind:value={packageText} disabled={busy}></textarea></label><div class="actions"><button class="primary" disabled={busy || !packageText.trim()} onclick={loadPackage}>Load profiles</button><button class="secondary" disabled={busy} onclick={() => packageOpen=false}>Cancel</button></div></section>
         {/if}
+        {#if file && view === "import" && !editorOpen}
+            {#key file}
+                <ColumnMapping {columns} {rows} {targets} {sourceId} profiles={[...profiles,...drafts]} onaccept={acceptColumns} disabled={busy}/>
+            {/key}
+        {/if}
         {#if !selectedSource}
-            <p class="muted px-2">Select or register a source to configure the mappings and import the file.</p>
+            <p class="muted px-2">Select or register a source to add the mappings to the import plan.</p>
         {:else if view === "history"}
             <section class="panel"><div class="section-heading"><div><h2>Import history · {selectedSource.name}</h2><p>One entry per CSV profile execution. Failed attempts may have committed earlier batches.</p></div><button class="secondary ml-auto" disabled={busy} onclick={() => loadHistory(historyOffset)}>Refresh</button></div><div class="table-scroll"><table><thead><tr><th>Started (UTC)</th><th>File</th><th>Dataset</th><th>Profile</th><th>Status</th><th>Imported</th><th>Skipped</th><th>Error</th></tr></thead><tbody>{#each history as item (item.id)}<tr><td>{item.startedAt}</td><td>{item.fileName}</td><td>{item.datasetId}</td><td>{item.mappingId}</td><td>{item.status}</td><td>{item.importedCount ?? "—"}</td><td>{item.skippedCount ?? "—"}</td><td title={item.error || ""}>{item.error || "—"}</td></tr>{:else}<tr><td colspan="8">No recorded executions yet.</td></tr>{/each}</tbody></table></div><div class="actions"><button class="secondary" disabled={busy || !historyOffset} onclick={() => loadHistory(Math.max(0,historyOffset-50))}>Previous</button><button class="secondary" disabled={busy || !historyMore} onclick={() => loadHistory(historyOffset+50)}>Next</button></div></section>
         {:else if editorOpen}

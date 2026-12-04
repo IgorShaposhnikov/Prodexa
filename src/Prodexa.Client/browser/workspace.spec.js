@@ -111,3 +111,25 @@ test("first CSV opens preview and source registration without an empty selector"
     await expect(page.getByRole("combobox",{name:"Data source",exact:true})).toHaveCount(0);
     await expect(page.getByRole("button",{name:"Import all",exact:true})).toHaveCount(0);
 });
+
+
+test("column-first mapping appears before source selection and checks required fields", async ({page}) => {
+    await openImport(page);
+    await page.locator("#file").setInputFiles({name:"columns.csv",mimeType:"text/csv",buffer:Buffer.from("machine,end\ncolumn-machine,1577877751.957\n")});
+    const mapping = page.getByRole("region",{name:"Column mapping"});
+    await expect(mapping).toBeVisible();
+    await mapping.getByRole("combobox",{name:"machine entity",exact:true}).click();
+    await page.getByRole("option",{name:"Equipment",exact:true}).click();
+    await mapping.getByRole("combobox",{name:"machine field",exact:true}).click();
+    await page.getByRole("option",{name:"id *",exact:true}).click();
+    await expect(mapping.getByRole("button",{name:"Add to import plan"})).toBeDisabled();
+    const id = "columns-" + Date.now();
+    await page.getByRole("button",{name:"+ Add",exact:true}).click();
+    await page.getByLabel("Source ID",{exact:true}).fill(id);
+    await page.getByRole("button",{name:"Register source"}).click();
+    await expect(mapping.getByRole("combobox",{name:"machine field",exact:true})).toContainText("id");
+    await mapping.getByRole("button",{name:"Add to import plan"}).click();
+    await expect(page.locator(".plan-row")).toHaveCount(1);
+    await page.getByRole("button",{name:"Validate all"}).click();
+    await expect(page.getByText("All selected mappings validated against the sample. No records saved.")).toBeVisible();
+});

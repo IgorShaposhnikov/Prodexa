@@ -1,0 +1,125 @@
+<script>
+    import Select from "./Select.svelte";
+    import { compileColumns } from "../lib/column-mapping.mjs";
+    import { supportsReference } from "../lib/mapping.mjs";
+    import { untrack } from "svelte";
+
+    let { columns, rows, targets, sourceId, profiles, onaccept, disabled = false } = $props();
+    let nextId = 0;
+    function assignment(column, mode = "column") {
+        return { key: nextId++, column, mode, target: "", field: "", constant: "", sourceFormat: "iso8601", equalsEnabled: false, equals: "", referenceSourceSystem: "" };
+    }
+    let assignments = $state(untrack(() => columns.map(column => assignment(column))));
+    let groups = $state({});
+    let error = $state("");
+    let activeTargets = $derived([...new Set(assignments.filter(item => item.target).map(item => item.target))]);
+    let targetOptions = $derived([{ value:"",label:"Not mapped" }, ...targets.map(item => ({value:item.target,label:item.target}))]);
+    const formats = [{value:"iso8601",label:"Date with UTC offset"},{value:"utc_naive",label:"Date without offset (UTC)"},{value:"unix_seconds",label:"Unix seconds"},{value:"unix_milliseconds",label:"Unix milliseconds"}];
+
+    function sample(column) {
+        return rows.find(row => row[column] != null && row[column] !== "")?.[column] ?? "—";
+    }
+
+    function definition(row) {
+        return targets.find(item => item.target === row.target)?.fields.find(item => item.name === row.field);
+    }
+
+    function destinationFields(row) {
+        return (targets.find(item => item.target === row.target)?.fields || []).filter(field =>
+            (row.mode !== "generate" || field.convertTo === "string") &&
+            !assignments.some(other => other.key !== row.key && other.target === row.target && other.field === field.name));
+    }
+
+    function chooseTarget(row, value) {
+        row.target = value;
+        row.field = "";
+        if (value && !groups[value]) {
+            groups[value] = { id: "", name: value, sourceRevision: "1", sourceRecordIdColumn: "", filters: [] };
+        }
+        error = "";
+    }
+
+    function chooseField(row, value) {
+        row.field = value;
+        row.constant = ""; row.sourceFormat = "iso8601"; row.equalsEnabled = false; row.equals = ""; row.referenceSourceSystem = "";
+        error = "";
+    }
+
+    function duplicate(row) {
+        const index = assignments.findIndex(item => item.key === row.key);
+        assignments.splice(index + 1, 0, assignment(row.column, row.mode));
+    }
+
+    function missing(target) {
+        return (targets.find(item => item.target === target)?.fields || []).filter(field => field.required &&
+            !assignments.some(row => row.target === target && row.field === field.name)).map(field => field.name);
+    }
+
+    function suggestedId(target) {
+        const stem = (sourceId + "-" + target).toLowerCase().replace(/[^a-z0-9_.-]/g, "-").slice(0, 90);
+        let version = 1;
+        while (profiles.some(item => item.id === stem + "-v" + version)) version++;
+        return stem + "-v" + version;
+    }
+
+    function accept() {
+        try {
+            const settings = Object.fromEntries(activeTargets.map(target => [target, { ...groups[target], id:groups[target].id.trim() || suggestedId(target) }]));
+            const result = compileColumns(assignments,settings,targets,columns,sourceId);
+            onaccept(result);
+            assignments = columns.map(column => assignment(column));
+            groups = {};
+            error = "";
+        } catch (reason) { error = reason.message; }
+    }
+</script>
+
+<section class="panel" aria-label="Column mapping">
+    <div class="section-heading"><div><h2>Column mapping</h2><p>CSV column → entity → field. Leave unused columns unmapped. Add another destination when a column is needed by several entities.</p></div></div>
+    <div class="column-mapping-grid">
+        <div class="column-map-header"><span>CSV column</span><span>Entity</span><span>Field</span><span></span></div>
+        {#each assignments as row (row.key)}
+            {@const field = definition(row)}
+            <div class="column-map-row">
+                <div class="min-w-0"><strong class="field-name">{row.mode === "column" ? row.column : row.mode === "generate" ? "Generated ID" : "Constant"}</strong>{#if row.mode === "column"}<p class="muted break-all">{sample(row.column)}</p>{/if}</div>
+                <Select label={row.column + " entity"} value={row.target} options={targetOptions} {disabled} onchange={value => chooseTarget(row,value)}/>
+                <Select label={row.column + " field"} value={row.field} disabled={disabled || !row.target} options={[{value:"",label:"Choose field"},...destinationFields(row).map(item=>({value:item.name,label:item.name + (item.required?" *":"")}))]} onchange={value => chooseField(row,value)}/>
+                <div class="flex gap-1"><button class="secondary" aria-label={"Add destination for " + row.column} onclick={() => duplicate(row)} {disabled}>+</button>{#if row.mode !== "column" || assignments.filter(item => item.column === row.column && item.mode === "column").length > 1}<button class="secondary" aria-label={"Remove assignment " + row.key} onclick={() => assignments = assignments.filter(item => item.key !== row.key)} {disabled}>×</button>{/if}</div>
+                {#if field && row.mode !== "generate" && (row.mode === "constant" || field.convertTo === "datetime_utc" || (field.convertTo === "boolean" && row.mode === "column") || supportsReference(row.target,row.field))}
+                    <div class="column-map-rules">
+                        {#if row.mode === "constant"}
+                            {#if field.values?.length || field.convertTo === "boolean"}<label>Constant<Select label={row.target+"."+row.field+" constant"} bind:value={row.constant} options={[{value:"",label:"Choose value"},...(field.values || ["true","false"]).map(value=>({value,label:value}))]} {disabled}/></label>
+                            {:else}<label>Constant<input bind:value={row.constant} {disabled}></label>{/if}
+                        {/if}
+                        {#if field.convertTo === "datetime_utc"}<label>Timestamp format<Select label={row.target+"."+row.field+" timestamp format"} bind:value={row.sourceFormat} options={formats} {disabled}/></label>{/if}
+                        {#if field.convertTo === "boolean" && row.mode === "column"}<label class="check-label"><input type="checkbox" bind:checked={row.equalsEnabled} {disabled}> Compare to value</label>{#if row.equalsEnabled}<label>True when equal to<input bind:value={row.equals} {disabled}></label>{/if}{/if}
+                        {#if supportsReference(row.target,row.field)}<label>External source namespace<input bind:value={row.referenceSourceSystem} placeholder="Empty = canonical ID" {disabled}></label>{/if}
+                    </div>
+                {/if}
+            </div>
+        {/each}
+    </div>
+    <div class="actions"><button class="secondary" onclick={() => assignments.push(assignment("","generate"))} {disabled}>+ Generated ID</button><button class="secondary" onclick={() => assignments.push(assignment("","constant"))} {disabled}>+ Constant</button></div>
+    {#each activeTargets as target (target)}
+        {@const group = groups[target]}
+        {#if group}
+            <details open class="mapping-settings">
+                <summary>{target} profile settings {#if missing(target).length}<span class="mapping-missing"> · Missing: {missing(target).join(", ")}</span>{:else}<span class="text-brand"> · Required fields mapped</span>{/if}</summary>
+                <div class="fields-grid">
+                    <label>Profile ID<input bind:value={group.id} placeholder={suggestedId(target)} maxlength="100" {disabled}></label>
+                    <label>Profile name<input bind:value={group.name} maxlength="200" {disabled}></label>
+                    <label>Source revision<input bind:value={group.sourceRevision} maxlength="100" {disabled}></label>
+                    <label>Source record ID column<Select label={target+" source record ID column"} bind:value={group.sourceRecordIdColumn} options={[{value:"",label:"Generated from dataset and row"},...columns.map(value=>({value,label:value}))]} {disabled}/></label>
+                </div>
+                <div class="subheading"><div><h3>Row filters</h3><p>Only matching rows produce this entity.</p></div><button class="secondary" onclick={() => group.filters.push({column:"",values:""})} {disabled}>Add filter</button></div>
+                {#each group.filters as filter,index}
+                    <div class="filter-row"><label>CSV column<Select label={target+" filter "+(index+1)+" column"} bind:value={filter.column} options={[{value:"",label:"Choose column"},...columns.map(value=>({value,label:value}))]} {disabled}/></label><label>Allowed values<textarea rows="2" bind:value={filter.values} {disabled}></textarea></label><button class="danger" onclick={() => group.filters.splice(index,1)} {disabled}>Remove</button></div>
+                {/each}
+            </details>
+        {/if}
+    {/each}
+    {#if error}<p class="error mt-3" role="alert">{error}</p>{/if}
+    {#if !sourceId}<p class="notice mt-3">Choose or register a source to add mappings to the import plan. You can configure the columns now.</p>{/if}
+    <div class="actions"><button class="primary" onclick={accept} disabled={disabled || !sourceId || !activeTargets.length}>Add to import plan</button></div>
+    <p class="footnote">Checks required fields and duplicate destinations. Use Validate all to verify conversions against the CSV sample before importing.</p>
+</section>
