@@ -1,9 +1,48 @@
 <script>
     import { get } from "../lib/api.js";
+    import Select from "./Select.svelte";
+    import UtcDateField from "./UtcDateField.svelte";
+    import { onMount } from "svelte";
     import DataTable from "./DataTable.svelte";
     const reports = ["Production tasks", "Equipment downtime", "Material consumption"];
     let report = $state(1);
     let equipment = $state("");
+    let source = $state("");
+    let sources = $state([]);
+    let coverage = $state([]);
+    let loading = $state(false);
+    const minute = value => new Date(value).toISOString().slice(0,16);
+
+    function selectEquipment(value) {
+        equipment = value;
+        result = null;
+        const item = coverage.find(row => row.equipmentId === value);
+        start = item ? minute(item.firstAt) : "";
+        end = item?.lastAt ? minute(Math.ceil(Date.parse(item.lastAt)/60000)*60000) : "";
+    }
+
+    async function refresh() {
+        loading = true;
+        error = "";
+        result = null;
+        try {
+            sources = (await get("/storage-overview")).sources;
+            coverage = await get("/equipment/coverage",{sourceSystem:source});
+            selectEquipment(coverage.some(item => item.equipmentId === equipment) ? equipment : coverage[0]?.equipmentId || "");
+        } catch (reason) { error = reason.message; }
+        finally { loading = false; }
+    }
+
+    onMount(() => { refresh(); });
+
+    function preset(days) {
+        const item = coverage.find(row => row.equipmentId === equipment);
+        if (!item?.lastAt) return;
+        start = minute(item.firstAt);
+        const last = Math.ceil(Date.parse(item.lastAt)/60000)*60000;
+        end = minute(days ? Math.min(last,Date.parse(start+"Z")+days*86400000) : last);
+        result = null;
+    }
     let start = $state("");
     let end = $state("");
     let asOf = $state("");
@@ -21,8 +60,8 @@
         busy = true; error = ""; result = null;
         try {
             if (report === 1) {
-                if (start >= end) throw new Error("The end must be later than the start.");
-                result = await get("/equipment/" + encodeURIComponent(equipment.trim()) + "/downtime", { periodStart: new Date(start + "Z").toISOString(), periodEnd: new Date(end + "Z").toISOString() });
+                if (!equipment || !start || !end || start >= end) throw new Error("The end must be later than the start.");
+                result = await get("/equipment/" + encodeURIComponent(equipment.trim()) + "/downtime", { periodStart: new Date(start + "Z").toISOString(), periodEnd: new Date(end + "Z").toISOString(), sourceSystem:source });
             } else {
                 result = await get(report === 0 ? "/production/overdue-tasks" : "/materials/consumption-variance", { asOf: new Date(asOf + "Z").toISOString() });
             }
@@ -32,7 +71,7 @@
 </script>
 <div class="page-heading"><div><p class="eyebrow">REPORTS</p><h1>Analytics</h1><p>Run the existing production, equipment and material calculations.</p></div></div>
 <div class="workspace-split"><aside class="workspace-sidebar"><p class="sidebar-label">REPORTS</p><nav aria-label="Reports">{#each reports as item, i}<button class:active={report === i} disabled={busy} onclick={() => { report = i; result = null; error = ""; }}>{item}</button>{/each}</nav></aside>
-<div class="workspace-content"><section class="panel"><h2>{reports[report]}</h2><form class="fields-grid" onsubmit={run}>{#if report === 1}<label>Equipment ID<input required bind:value={equipment} placeholder="s_1"></label><label>Period start (UTC)<input required type="datetime-local" bind:value={start}></label><label>Period end (UTC)<input required type="datetime-local" bind:value={end}></label>{:else}<label>As of (UTC)<input required type="datetime-local" bind:value={asOf}></label>{/if}<div class="self-end"><button class="primary" disabled={busy}>Run report</button></div></form>{#if report === 1}<p class="footnote">Availability is calculated over the full reporting window. It is not OEE.</p>{/if}{#if error}<p class="error" role="alert">{error}</p>{/if}</section>
+<div class="workspace-content"><section class="panel"><h2>{reports[report]}</h2><form class="fields-grid" onsubmit={run}>{#if report === 1}<label>Source<Select label="Analytics source" bind:value={source} options={[{value:"",label:"All sources"},...sources.map(item=>({value:item.sourceSystem,label:item.sourceSystem}))]} onchange={refresh} disabled={busy || loading}/></label><label>Equipment ID<Select label="Equipment ID" bind:value={() => equipment,selectEquipment} options={coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))} disabled={busy || loading}/></label><div class="self-end"><button type="button" class="secondary" onclick={refresh} disabled={busy || loading}>Refresh available data</button></div><UtcDateField label="Period start (UTC)" bind:value={start}/><UtcDateField label="Period end (UTC)" bind:value={end}/>{:else}<UtcDateField label="As of (UTC)" bind:value={asOf}/>{/if}<div class="self-end"><button class="primary" disabled={busy || loading || (report === 1 ? !equipment || !start || !end : !asOf)}>Run report</button></div></form>{#if report === 1}<div class="actions">{#each [[1,"First day"],[7,"First week"],[30,"First 30 days"],[0,"All observed dates"]] as [days,label]}<button class="secondary" onclick={() => preset(days)} disabled={busy || loading || !equipment}>{label}</button>{/each}</div>{#if !coverage.length && !loading}<p class="notice">No downtime events for this source. Import data or choose another source.</p>{/if}<p class="footnote">Observed event bounds are not a production calendar. Availability is calculated over the full reporting window. It is not OEE.</p>{/if}{#if error}<p class="error" role="alert">{error}</p>{/if}</section>
 {#if result !== null}<section class="panel"><h2>Report result</h2>
     {#if report === 1}
         <p>{result.equipmentId} · {result.periodStart} — {result.periodEnd}</p>

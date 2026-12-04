@@ -11,6 +11,48 @@ namespace Prodexa.Equipment.Services;
 public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeCalculator calculator)
 {
     /// <summary>
+    /// Limits canonical events to explicitly recorded source provenance without duplicating revisions.
+    /// </summary>
+    private IQueryable<Downtime> Events(string? sourceSystem)
+    {
+        var events = context.Downtimes.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(sourceSystem))
+        {
+            events = events.Where(item => context.SourceRecords.Any(record =>
+                record.SourceSystem == sourceSystem && record.RecordType == nameof(Downtime) && record.TargetId == item.Id));
+        }
+
+        return events;
+    }
+
+    /// <summary>
+    /// Returns equipment with observed downtime bounds for the selected source.
+    /// </summary>
+    public async Task<List<EquipmentCoverage>> GetCoverageAsync(string? sourceSystem, CancellationToken cancellationToken)
+    {
+        return await Events(sourceSystem).GroupBy(item => item.EquipmentId)
+            .Select(group => new EquipmentCoverage(group.Key, group.Min(item => item.StartAt), group.Max(item => item.EndAt), group.Count()))
+            .OrderBy(item => item.EquipmentId).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Lists canonical downtime records in a bounded, deterministic page.
+    /// </summary>
+    public async Task<List<Downtime>> GetEventsAsync(string? sourceSystem, string? equipmentId, int offset, int limit, CancellationToken cancellationToken)
+    {
+        var events = Events(sourceSystem);
+
+        if (!string.IsNullOrWhiteSpace(equipmentId))
+        {
+            events = events.Where(item => item.EquipmentId == equipmentId);
+        }
+
+        return await events.OrderBy(item => item.StartAt).ThenBy(item => item.Id)
+            .Skip(offset).Take(limit).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Calculates downtime and availability for an existing equipment position.
     /// </summary>
     /// <param name="equipmentId">Equipment position to analyze.</param>
@@ -18,7 +60,7 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
     /// <param name="periodEnd">Exclusive end of the reporting period.</param>
     /// <param name="cancellationToken">Token used to cancel database operations.</param>
     /// <returns>A report, or null when the equipment position does not exist.</returns>
-    public async Task<EquipmentDowntimeReport?> GetDowntimeReportAsync(string equipmentId, DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken cancellationToken)
+    public async Task<EquipmentDowntimeReport?> GetDowntimeReportAsync(string equipmentId, DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken cancellationToken, string? sourceSystem = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(equipmentId);
 
@@ -39,7 +81,7 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
         var periodStartUtc = periodStart.ToUniversalTime();
         var periodEndUtc = periodEnd.ToUniversalTime();
 
-        var downtimes = await context.Downtimes.AsNoTracking()
+        var downtimes = await Events(sourceSystem)
             .Where(downtime => downtime.EquipmentId == equipmentId
                 && downtime.StartAt < periodEndUtc
                 && (downtime.EndAt == null || downtime.EndAt > periodStartUtc))

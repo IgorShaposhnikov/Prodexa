@@ -71,7 +71,8 @@ for (const method of ["paste", "file"]) {
         await page.getByRole("button",{name:"Import history",exact:true}).click();
         await expect(page.getByRole("row").filter({hasText:dataset})).toHaveCount(4);
         await page.getByRole("button",{name:"Analytics",exact:true}).click();
-        await page.getByLabel("Equipment ID").fill(machine);
+        await page.getByRole("button",{name:"Open Equipment ID"}).click();
+    await page.getByRole("option",{name:machine,exact:true}).click();
         await page.getByLabel("Period start (UTC)").fill("2020-01-01T00:00");
         await page.getByLabel("Period end (UTC)").fill("2020-01-02T00:00");
         await page.getByRole("button",{name:"Run report"}).click();

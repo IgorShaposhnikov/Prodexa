@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Prodexa.Equipment.Models;
+using Prodexa.Core.Resources;
 using Prodexa.Equipment.Services;
 
 namespace Prodexa.Equipment.Controllers;
@@ -12,6 +13,29 @@ namespace Prodexa.Equipment.Controllers;
 public sealed class EquipmentController(EquipmentAnalysisService analysis) : ControllerBase
 {
     /// <summary>
+    /// Returns observed time ranges and equipment identifiers.
+    /// </summary>
+    [HttpGet("coverage")]
+    public async Task<ActionResult<List<EquipmentCoverage>>> GetCoverage([FromQuery] string? sourceSystem, CancellationToken cancellationToken)
+    {
+        return Ok(await analysis.GetCoverageAsync(sourceSystem, cancellationToken));
+    }
+
+    /// <summary>
+    /// Exposes a paginated read-only view of stored downtime events.
+    /// </summary>
+    [HttpGet("events")]
+    public async Task<ActionResult<List<Downtime>>> GetEvents([FromQuery] string? sourceSystem, [FromQuery] string? equipmentId, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50)
+    {
+        if (offset < 0 || limit is < 1 or > 500)
+        {
+            return BadRequest("Specify offset >= 0 and limit between 1 and 500.");
+        }
+
+        return Ok(await analysis.GetEventsAsync(sourceSystem, equipmentId, offset, limit, cancellationToken));
+    }
+
+    /// <summary>
     /// Returns total downtime and availability for an equipment position and time window.
     /// </summary>
     [HttpGet("{equipmentId}/downtime")]
@@ -19,14 +43,15 @@ public sealed class EquipmentController(EquipmentAnalysisService analysis) : Con
         string equipmentId,
         [FromQuery] DateTimeOffset? periodStart,
         [FromQuery] DateTimeOffset? periodEnd,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] string? sourceSystem = null)
     {
         if (!periodStart.HasValue || !periodEnd.HasValue || periodStart.Value >= periodEnd.Value)
         {
             return BadRequest("Specify a valid reporting window using periodStart and periodEnd query parameters.");
         }
 
-        var report = await analysis.GetDowntimeReportAsync(equipmentId, periodStart.Value, periodEnd.Value, cancellationToken);
+        var report = await analysis.GetDowntimeReportAsync(equipmentId, periodStart.Value, periodEnd.Value, cancellationToken, sourceSystem);
 
         if (report is null)
         {

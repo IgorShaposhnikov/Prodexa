@@ -3,6 +3,7 @@
     import Objects from "./components/Objects.svelte";
     import Overview from "./components/Overview.svelte";
     import DataModel from "./components/DataModel.svelte";
+    import DataExplorer from "./components/DataExplorer.svelte";
     import Analytics from "./components/Analytics.svelte";
     import { DropdownMenu } from "bits-ui";
     import Icon from "./components/Icon.svelte";
@@ -11,6 +12,7 @@
 
     const pages = [
         { id: "overview", label: "Overview", icon: "overview" },
+        { id: "explorer", label: "Data explorer", icon: "database" },
         { id: "objects", label: "Objects", icon: "objects" },
         { id: "graph", label: "Graph", icon: "graph" },
         { id: "model", label: "Data model", icon: "model" },
@@ -79,6 +81,7 @@
     <main>
         {#if opened.includes("overview")}<div hidden={page !== "overview"} class="workspace-section"><Overview {revision} onnavigate={navigate}/></div>{/if}
         {#if opened.includes("import")}<div hidden={page !== "import"} class="workspace-section"><Import onnavigate={navigate}/></div>{/if}
+        {#if opened.includes("explorer")}<div hidden={page !== "explorer"} class="workspace-section"><DataExplorer/></div>{/if}
         {#if opened.includes("objects")}<div hidden={page !== "objects"} class="workspace-section"><Objects/></div>{/if}
         {#if opened.includes("graph")}<div hidden={page !== "graph"} class="workspace-section"><Objects graphOnly={true}/></div>{/if}
         {#if opened.includes("model")}<div hidden={page !== "model"} class="workspace-section"><DataModel/></div>{/if}
