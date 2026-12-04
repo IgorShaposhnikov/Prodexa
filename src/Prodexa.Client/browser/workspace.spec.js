@@ -133,3 +133,13 @@ test("column-first mapping appears before source selection and checks required f
     await page.getByRole("button",{name:"Validate all"}).click();
     await expect(page.getByText("All selected mappings validated against the sample. No records saved.")).toBeVisible();
 });
+
+
+test("graph visualization is a separate workspace", async ({page}) => {
+    await page.goto("/");
+    await page.getByRole("button",{name:"Graph",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Graph visualization",exact:true})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Object catalog",exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"Objects",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Objects",exact:true})).toBeVisible();
+});

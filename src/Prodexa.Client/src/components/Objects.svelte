@@ -5,6 +5,7 @@
     import Graph from "./Graph.svelte";
     import Select from "./Select.svelte";
 
+    let { graphOnly = false } = $props();
     const size = 20;
     let types = $state([]);
     let relationTypes = $state({});
@@ -21,7 +22,7 @@
     let aliasError = $state("");
     let selected = $state(null);
     let selectedId = $state("");
-    let tab = $state("graph");
+    let tab = $state("parameters");
     let depth = $state(2);
     let direction = $state("both");
     let limit = $state(50);
@@ -96,7 +97,7 @@
             const item = await get(objectPath(id), {}, controller.signal);
             if (controller.signal.aborted) return;
             selected = item;
-            await loadContent(0);
+            await loadContent(0, graphOnly ? "graph" : tab);
         } catch (error) {
             if (!controller.signal.aborted) detailError = error.message;
         }
@@ -116,7 +117,7 @@
         }
     }
 
-    async function loadContent(start = 0, activeTab = tab) {
+    async function loadContent(start = 0, activeTab = graphOnly ? "graph" : tab) {
         if (!selected) return;
         contentRequest?.abort();
         const controller = new AbortController();
@@ -160,7 +161,7 @@
 </script>
 
 <div class="page-heading">
-    <div><p class="eyebrow">TRACEABILITY</p><h1>Objects &amp; graph</h1><p>Explore canonical objects, their relationships and recorded measurements.</p></div>
+    <div><p class="eyebrow">TRACEABILITY</p><h1>{graphOnly ? "Graph visualization" : "Objects"}</h1><p>{graphOnly ? "Explore directed relationships stored in Apache AGE. Select a root object to begin." : "Explore canonical objects and recorded measurements."}</p></div>
     <button class="secondary" onclick={refresh}>Refresh catalog</button>
 </div>
 <div class="workspace-split">
@@ -198,16 +199,10 @@
                 <h2 class="mt-1 break-all text-lg font-semibold">{selected.name}</h2><p class="mt-1 break-all font-mono text-xs text-muted">{selected.id}</p>
                 {#if selected.equipmentId}<p class="mt-2 text-sm">Equipment: {selected.equipmentId}</p>{/if}
                 {#if selected.materialLotId}<p class="mt-2 text-sm">Material lot: {selected.materialLotId}</p>{/if}
-                <Tabs.Root value={tab} onValueChange={changeTab} class="mt-5">
-                    <Tabs.List class="mb-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Object details">
-                        <Tabs.Trigger value="graph" class="tab">Graph</Tabs.Trigger>
-                        <Tabs.Trigger value="parameters" class="tab">Parameters</Tabs.Trigger>
-                        <Tabs.Trigger value="relations" class="tab">Direct links</Tabs.Trigger>
-                        <Tabs.Trigger value="aliases" class="tab">External IDs</Tabs.Trigger>
-                    </Tabs.List>
-                    {#if contentError}<p class="error mb-3" role="alert">{contentError}</p>{/if}
-                    {#if detailBusy}<p class="mb-3 text-sm text-muted" role="status">Loading…</p>{/if}
-                    <Tabs.Content value="graph">
+                {#if graphOnly}
+                    <div class="mt-4">
+                        {#if contentError}<p class="error mb-3" role="alert">{contentError}</p>{/if}
+                        {#if detailBusy}<p class="mb-3 text-sm text-muted" role="status">Loading…</p>{/if}
                         <form class="mb-4 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4" onsubmit={event => { event.preventDefault(); loadContent(); }}>
                             <label class="label">Depth<Select label="Depth" bind:value={depth} options={[0,1,2,3,4,5].map(value=>({value,label:String(value)}))}/></label>
                             <label class="label">Direction<Select label="Direction" bind:value={direction} options={[{value:"both",label:"Both"},{value:"outgoing",label:"Outgoing"},{value:"incoming",label:"Incoming"}]}/></label>
@@ -219,7 +214,16 @@
                             {#if graph.truncated}<p class="mb-3 notice">Edge limit reached. The neighborhood is incomplete.</p>{/if}
                             <Graph {graph} {relationTypes} onselect={select}/>
                         {/if}
-                    </Tabs.Content>
+                    </div>
+                {:else}
+                <Tabs.Root value={tab} onValueChange={changeTab} class="mt-5">
+                    <Tabs.List class="mb-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Object details">
+                        <Tabs.Trigger value="parameters" class="tab">Parameters</Tabs.Trigger>
+                        <Tabs.Trigger value="relations" class="tab">Direct links</Tabs.Trigger>
+                        <Tabs.Trigger value="aliases" class="tab">External IDs</Tabs.Trigger>
+                    </Tabs.List>
+                    {#if contentError}<p class="error mb-3" role="alert">{contentError}</p>{/if}
+                    {#if detailBusy}<p class="mb-3 text-sm text-muted" role="status">Loading…</p>{/if}
                     <Tabs.Content value="parameters">
                         <label class="label mb-4 max-w-xs">Parameter<Select label="Parameter" bind:value={parameterId} onchange={() => loadContent(0)} options={[{value:"",label:"All parameters"},...Object.values(definitions).map(item=>({value:item.id,label:item.name}))]}/></label>
                         <div class="overflow-auto"><table class="w-full text-sm"><thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Observed at (UTC)</th><th>Relationship</th></tr></thead><tbody>
@@ -243,6 +247,7 @@
                         <div class="mt-4 flex justify-between gap-2"><button class="secondary" disabled={detailBusy || detailOffset === 0} onclick={() => loadContent(Math.max(0, detailOffset - size))}>Previous</button><span class="self-center text-xs text-muted">Page {Math.floor(detailOffset / size) + 1}</span><button class="secondary" disabled={detailBusy || !detailMore} onclick={() => loadContent(detailOffset + size)}>Next</button></div>
                     {/if}
                 </Tabs.Root>
+                {/if}
             </section>
         {/if}
     </div>

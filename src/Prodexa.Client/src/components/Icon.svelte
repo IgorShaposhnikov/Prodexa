@@ -4,6 +4,7 @@
         database: "M4 6c0-2 3.6-4 8-4s8 2 8 4-3.6 4-8 4-8-2-8-4ZM4 6v6c0 2 3.6 4 8 4s8-2 8-4V6M4 12v6c0 2 3.6 4 8 4s8-2 8-4v-6",
         overview: "M3 3h8v8H3zM14 3h7v5h-7zM3 14h8v7H3zM14 11h7v10h-7z",
         objects: "m12 2 9 5v10l-9 5-9-5V7l9-5Zm-9 5 9 5 9-5m-9 5v10",
+        graph: "M6 3h4v4H6zM14 17h4v4h-4zM3 17h4v4H3zM17 3h4v4h-4zM8 7v5m11-5v5H5v5m11-5v5",
         model: "m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5",
         import: "M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6",
         analytics: "M3 3v18h18M7 16v-4m5 4V7m5 9v-7",

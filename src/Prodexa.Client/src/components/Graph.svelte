@@ -2,10 +2,19 @@
     import { layout } from "../lib/graph.mjs";
     let { graph, relationTypes, onselect } = $props();
     let drawing = $derived(layout(graph));
+    let zoom = $state(1);
+    let viewport;
+    function reset() { zoom = 1; viewport?.scrollTo(0,0); }
 </script>
 
-<div class="graph-surface max-h-[520px] overflow-auto rounded-md border border-line" role="region" aria-label="Scrollable production graph">
-    <svg width={drawing.width} height={drawing.height} class="mx-auto block min-w-full" viewBox={"0 0 " + drawing.width + " " + drawing.height} aria-label="Production relationships" role="group">
+<div class="mb-2 flex items-center justify-end gap-2">
+    <button class="secondary" aria-label="Zoom out" disabled={zoom <= .5} onclick={() => zoom = Math.max(.5, zoom - .25)}>−</button>
+    <span class="text-muted">{Math.round(zoom * 100)}%</span>
+    <button class="secondary" aria-label="Zoom in" disabled={zoom >= 2} onclick={() => zoom = Math.min(2, zoom + .25)}>+</button>
+    <button class="secondary" onclick={reset}>Reset view</button>
+</div>
+<div bind:this={viewport} class="graph-surface max-h-[65vh] overflow-auto rounded-md border border-line" role="region" aria-label="Scrollable production graph">
+    <svg width={drawing.width * zoom} height={drawing.height * zoom} class="mx-auto block max-w-none" viewBox={"0 0 " + drawing.width + " " + drawing.height} aria-label="Production relationships" role="group">
         <defs>
             <marker id="graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--graph-edge)"/></marker>
         </defs>
