@@ -161,3 +161,7 @@ The built-in web client implements the editor without transmitting the source CS
 - For large CSV files, parse or sample in a Web Worker to keep the browser responsive.
 
 Swagger provides manual HTTP forms for development and testing alongside the browser workspace. Swagger UI is enabled only in the development environment. The import API currently has no authentication, so it should not be exposed to untrusted networks.
+
+### Mapping controls and validation
+
+The mapping selectors support text search. Fields already assigned in another row remain visible but cannot be selected twice. The comparison and row-filter editors offer values from a local scan of the CSV. This scan retains at most 100 distinct values per column, each up to 512 characters; other values can be entered manually. The initial 20-row preview remains separate from this scan. It does not establish that every row can be converted or imported. Required string `id` fields without an explicit assignment receive `stable_id`; references to other entities still need an explicit mapping. For PIADE, apply the `type` filter only to Downtime, not Equipment, and use `equipment_ID` as the Equipment source record ID column. Keep the Equipment profile before Downtime in the execution plan.

@@ -49,3 +49,7 @@ Equipment and Downtime alone support the downtime report, but do not create gene
 ## Current limitations
 
 The prototype assumes a trusted local environment. Each selected mapping uploads the CSV separately; a whole import plan is not one transaction. Source IDs are user declarations, not authenticated upstream identities. History records per-profile attempts, not a stored copy of the uploaded file. A process interrupted before completion can leave an execution marked Running. See [CSV mapping](csv-mapping.md) and [graph storage](graph-storage.md) for the API contracts and limits.
+
+### Mapping controls and validation
+
+The mapping selectors support text search. Fields already assigned in another row remain visible but cannot be selected twice. The comparison and row-filter editors offer values from a local scan of the CSV. This scan retains at most 100 distinct values per column, each up to 512 characters; other values can be entered manually. The initial 20-row preview remains separate from this scan. It does not establish that every row can be converted or imported. Required string `id` fields without an explicit assignment receive `stable_id`; references to other entities still need an explicit mapping. For PIADE, apply the `type` filter only to Downtime, not Equipment, and use `equipment_ID` as the Equipment source record ID column. Keep the Equipment profile before Downtime in the execution plan.
