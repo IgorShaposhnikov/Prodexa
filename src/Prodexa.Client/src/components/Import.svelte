@@ -82,7 +82,7 @@
     async function registerSource(event) {
         event.preventDefault();
         await action(async () => {
-            const item = await request("/sources", jsonRequest({ id:newSourceId.trim(), name:sourceName.trim() }));
+            const item = await request("/sources", jsonRequest({ id:newSourceId.trim(), name:sourceName.trim() || newSourceId.trim() }));
             sources = [...sources.filter(source => source.id !== item.id), item];
             selectSource(item.id);
             addingSource = false; newSourceId = ""; sourceName = "";
@@ -246,6 +246,7 @@
             columns = sample.columns;
             rows = sample.rows;
             columnFilter = "";
+            if (!sourceId && !sources.length && !packageOpen) addingSource = true;
             datasetId = selected.name.replace(/\.csv$/i, "").slice(0, 100);
             notify("CSV header and sample read locally. " + (sourceId ? "Select the profiles that should process this file." : "Choose its data source."));
         });
@@ -358,21 +359,25 @@
             <fieldset disabled={busy}>
                 <section class="panel"><div class="section-heading"><span class="step">01</span><div><h2>Source file{selectedSource ? " · " + selectedSource.name : ""}</h2><p>Only a small sample is read locally before upload.</p></div></div>
                     <div class="dropzone" class:dragging={dragDepth > 0} role="region" aria-label="CSV file drop area" ondragenter={dragEnter} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropFile}><strong>{dragDepth > 0 ? "Drop CSV here" : fileName || "Drag and drop a CSV file"}</strong><span>{fileInfo}</span><button type="button" class="secondary" disabled={busy} onclick={() => fileInput.click()}>{file?"Choose another file":"Choose file"}</button><input class="sr-only" type="file" id="file" aria-label="Choose CSV file" accept=".csv,text/csv" bind:this={fileInput} onchange={chooseFile}></div>
-                    {#if file}<details><summary>{columns.length} columns · {rows.length} sample rows · not uploaded</summary><DataTable {columns} {rows}/></details>{/if}
+                    {#if file}<details open><summary>{columns.length} columns · {rows.length} sample rows · not uploaded</summary><DataTable {columns} {rows}/></details>{/if}
                     <label class="dataset mt-3">Dataset ID<input id="dataset" maxlength="100" bind:value={datasetId} oninput={invalidate} placeholder="Stable dataset identifier"><small>Keep this ID and row order unchanged when replaying the same dataset.</small></label>
                 </section>
             </fieldset>
             <section class="panel">
                 <div class="section-heading"><span class="step">02</span><div><h2>Data source</h2><p>Identify the system that provided this file. The file stays selected when you change the source.</p></div></div>
                 <div class="flex flex-wrap items-end gap-2">
+                    {#if sources.length}
                     <label class="min-w-52 flex-1">Source<Select label="Data source" value={sourceId} options={[{value:"",label:"Choose a source"},...sources.map(item=>({value:item.id,label:item.name}))]} disabled={busy} onchange={selectSource}/></label>
+                    {:else}
+                        <p class="muted flex-1">No sources registered yet. Create the first source or load a mapping JSON containing its source ID.</p>
+                    {/if}
                     <button class="secondary" disabled={busy} onclick={() => { addingSource = true; packageOpen = false; }}>+ Add source</button>
                     <button class="secondary" disabled={busy || !targets.length} onclick={() => { packageOpen = true; addingSource = false; }}>Load profiles from JSON</button>
                 </div>
             </section>
         {/if}
         {#if addingSource}
-            <section class="panel"><h2>Add source</h2><p>The source ID identifies the upstream namespace. It is not inferred from a filename.</p><form class="fields-grid" onsubmit={registerSource}><label>Source ID<input required maxlength="100" bind:value={newSourceId} placeholder="MES"></label><label>Display name<input required maxlength="200" bind:value={sourceName} placeholder="Manufacturing execution system"></label><div class="actions self-end"><button class="primary" disabled={busy}>Register source</button><button type="button" class="secondary" onclick={() => addingSource=false}>Cancel</button></div></form></section>
+            <section class="panel"><h2>Add source</h2><p>Specify who provided the CSV, for example PIADE, MES or ERP. Reuse the same ID for later files from that system.</p><form class="fields-grid" onsubmit={registerSource}><label>Source ID<input required maxlength="100" bind:value={newSourceId} placeholder="PIADE"></label><label>Display name<input maxlength="200" bind:value={sourceName} placeholder="Optional, defaults to source ID"></label><div class="actions self-end"><button class="primary" disabled={busy}>Register source</button><button type="button" class="secondary" onclick={() => addingSource=false}>Cancel</button></div></form></section>
         {/if}
         {#if packageOpen}
             <section class="panel"><h2>Load mapping JSON</h2><p>Paste a mapping, an array of mappings, or a source package. The source namespace in JSON is used explicitly; no origin is inferred from CSV.</p><div class="actions"><button class="secondary" disabled={busy} onclick={() => jsonFile.click()}>Choose JSON file</button><a class="link self-center" href="/examples/piade-source.json" download>Download example package</a><input class="sr-only" type="file" accept=".json,application/json" aria-label="Choose mapping JSON file" bind:this={jsonFile} onchange={chooseJson}></div><label class="mt-3">Mapping or package JSON<textarea id="package-json" class="json-editor" rows="12" spellcheck="false" bind:value={packageText} disabled={busy}></textarea></label><div class="actions"><button class="primary" disabled={busy || !packageText.trim()} onclick={loadPackage}>Load profiles</button><button class="secondary" disabled={busy} onclick={() => packageOpen=false}>Cancel</button></div></section>
@@ -382,10 +387,10 @@
         {:else if view === "history"}
             <section class="panel"><div class="section-heading"><div><h2>Import history · {selectedSource.name}</h2><p>One entry per CSV profile execution. Failed attempts may have committed earlier batches.</p></div><button class="secondary ml-auto" disabled={busy} onclick={() => loadHistory(historyOffset)}>Refresh</button></div><div class="table-scroll"><table><thead><tr><th>Started (UTC)</th><th>File</th><th>Dataset</th><th>Profile</th><th>Status</th><th>Imported</th><th>Skipped</th><th>Error</th></tr></thead><tbody>{#each history as item (item.id)}<tr><td>{item.startedAt}</td><td>{item.fileName}</td><td>{item.datasetId}</td><td>{item.mappingId}</td><td>{item.status}</td><td>{item.importedCount ?? "—"}</td><td>{item.skippedCount ?? "—"}</td><td title={item.error || ""}>{item.error || "—"}</td></tr>{:else}<tr><td colspan="8">No recorded executions yet.</td></tr>{/each}</tbody></table></div><div class="actions"><button class="secondary" disabled={busy || !historyOffset} onclick={() => loadHistory(Math.max(0,historyOffset-50))}>Previous</button><button class="secondary" disabled={busy || !historyMore} onclick={() => loadHistory(historyOffset+50)}>Next</button></div></section>
         {:else if editorOpen}
-            <MappingEditor initial={editing} {sourceId} {targets} {columns} hasFile={!!file} onaccept={acceptMapping} oncancel={() => editorOpen=false}/>
+            <MappingEditor initial={editing} {sourceId} {targets} {columns} {rows} hasFile={!!file} onaccept={acceptMapping} oncancel={() => editorOpen=false}/>
         {:else}
             <fieldset disabled={busy}>
-                <section class="panel"><div class="section-heading"><span class="step">03</span><div><h2>Mapping profiles</h2><p>Select what to extract. Each mapping applies to the same file. Profiles belong to {sourceId}.</p></div><button class="secondary ml-auto" onclick={() => openEditor()}>+ New mapping</button><button class="secondary" onclick={() => packageOpen=true}>Load mapping JSON</button></div>
+                <section class="panel"><div class="section-heading"><span class="step">03</span><div><h2>Mapping profiles</h2><p>Choose what to extract from the CSV. Each mapping links source columns to one destination model (for example Equipment or Downtime).</p></div><button class="secondary ml-auto" onclick={() => openEditor()}>+ New mapping</button><button class="secondary" onclick={() => packageOpen=true}>Load mapping JSON</button></div>
                     <div class="table-scroll"><table><thead><tr><th>Use</th><th>Profile</th><th>Target</th><th>Status</th><th>Actions</th></tr></thead><tbody>{#each available as item (item.id)}
                         {@const saved = profiles.some(profile => profile.id === item.id)}
                         <tr><td><input type="checkbox" aria-label={"Use " + item.name} checked={queue.includes(item.id)} onchange={event => toggle(item.id,event.currentTarget.checked)}></td><td>{item.name}<small class="block">{item.id}</small></td><td>{item.target}</td><td>{saved?"Saved":"Draft"}</td><td><div class="flex gap-2"><button class="link" onclick={() => openEditor(item,saved)}>{saved?"Copy / edit":"Edit"}</button><button class="link" onclick={() => exportMapping(item)}>Export JSON</button>{#if !saved}<button class="link" onclick={() => saveDraft(item)}>Save</button><button class="link" onclick={() => removeDraft(item.id)}>Remove</button>{/if}</div></td></tr>

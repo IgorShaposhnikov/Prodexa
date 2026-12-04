@@ -4,7 +4,7 @@ Prodexa can map columns from an arbitrary CSV into a supported manufacturing mod
 
 ## CSV mapping workspace
 
-Start the AppHost and open http://localhost:5081/. In Data import, choose or drop a CSV first, then register or select its source. The file is read locally and remains selected when you switch sources or load a mapping package. The source ID is the upstream identity namespace; it is not inferred from the filename. Existing namespaces from saved mappings and accepted source records are listed alongside explicit registrations.
+Start the AppHost and open http://localhost:5081/. In Data import, choose or drop a CSV first, then register or select its source. The file is read locally and remains selected when you switch sources or load a mapping package. The sample opens automatically; if no sources are registered, the first-source form opens instead of an empty selector. A source display name is optional and defaults to its ID. The source ID is the upstream identity namespace; it is not inferred from the filename. Existing namespaces from saved mappings and accepted source records are listed alongside explicit registrations.
 
 Select or create mapping profiles for that source. Use the separate Visual editor or JSON editor to configure one mapping, or Load mapping JSON to paste/upload a single mapping, an array of mappings, or a source package. A package contains `source: { id, name }` and an ordered `mappings` array. Each mapping must have the same sourceSystem. Profiles can be exported individually. Saved profiles are immutable; use Copy / edit with a new ID for changes.
 

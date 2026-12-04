@@ -1,19 +1,24 @@
 <script>
     import { Tabs } from "bits-ui";
+    import { untrack } from "svelte";
     import Select from "./Select.svelte";
     import { buildMapping, fieldState, editorState, parseMappingJson, supportsReference } from "../lib/mapping.mjs";
 
-    let { initial, sourceId, targets, columns, hasFile, onaccept, oncancel } = $props();
+    let { initial, sourceId, targets, columns, rows, hasFile, onaccept, oncancel } = $props();
     const blank = () => ({ id: "", name: "", sourceSystem: sourceId, target: "", sourceRevision: "1", sourceRecordIdColumn: "" });
-    const state = initial ? editorState(initial, targets, sourceId) : null;
-    let profile = $state(state?.profile || blank());
-    let bindings = $state(state?.bindings || {});
-    let filters = $state(state?.filters || []);
+    const initialMapping = untrack(() => initial ? editorState(initial, targets, sourceId) : null);
+    let profile = $state(initialMapping?.profile || untrack(blank));
+    let bindings = $state(initialMapping?.bindings || {});
+    let filters = $state(initialMapping?.filters || []);
     let fields = $derived(targets.find(item => item.target === profile.target)?.fields || []);
     let mapping = $derived(buildMapping(profile, fields, bindings, filters, columns, hasFile));
     let mode = $state("visual");
     let json = $state("");
     let error = $state("");
+
+    function sampleValue(column) {
+        return rows.find(row => row[column] != null && row[column] !== "")?.[column] ?? "—";
+    }
 
     function columnsFor(selected, placeholder = "Choose a column") {
         return [{ value: "", label: placeholder }, ...[...columns, ...(selected && !columns.includes(selected) ? [selected] : [])].map(value => ({ value, label: value + (columns.includes(value) ? "" : " (not in current file)") }))];
@@ -64,7 +69,7 @@
             </div>
             <div class="bindings">
                 {#if fields.length}
-                    <div class="binding-header"><span>Target field</span><span>Mapping type</span><span>Source value</span><span>Conversion</span></div>
+                    <div class="binding-header"><span>Destination field</span><span>Value source</span><span>CSV column / value</span><span>Conversion</span></div>
                     {#each fields as field (field.name)}
                         {@const row = bindings[field.name]}
                         {#if row}
@@ -73,6 +78,7 @@
                                 <label>Source<Select label={field.name + " mapping type"} bind:value={row.mode} options={[{value:"",label:"Not mapped"},{value:"column",label:"CSV column"},{value:"constant",label:"Constant"},...(field.convertTo === "string" ? [{value:"generate",label:"Generated ID"}] : [])]}/></label>
                                 <div class="rule">
                                     {#if row.mode === "column"}<label>CSV column<Select label={field.name + " CSV column"} bind:value={row.column} options={columnsFor(row.column)}/></label>
+                                        {#if row.column && hasFile}<p class="muted break-all">Example: <code>{sampleValue(row.column)}</code></p>{/if}
                                     {:else if row.mode === "constant"}
                                         {#if field.values?.length || field.convertTo === "boolean"}<label>Constant<Select label={field.name + " constant"} bind:value={row.constant} options={[{value:"",label:"Choose value"},...(field.values || ["true","false"]).map(value => ({value,label:value}))]}/></label>
                                         {:else}<label>Constant<input bind:value={row.constant} placeholder="Literal value"></label>{/if}
@@ -86,7 +92,7 @@
                             </div>
                         {/if}
                     {/each}
-                {:else}<p class="muted">Choose the destination model to configure its fields.</p>{/if}
+                {:else}<p class="muted">Choose a destination model above. Its fields will appear here; for each field, choose a CSV column, constant or generated ID. Unused CSV columns do not need a mapping.</p>{/if}
             </div>
             <div class="subheading"><div><h3>Row filters</h3><p>All filters must match. Enter one allowed value per line.</p></div><button class="secondary" onclick={() => filters = [...filters,{column:"",values:""}]}>Add filter</button></div>
             {#each filters as filter, index}

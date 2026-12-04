@@ -22,6 +22,7 @@ test("drop CSV before source registration, configure with Bits UI, import and re
     await zone.dispatchEvent("drop",{dataTransfer:transfer});
     await transfer.dispose();
     await expect(page.getByText("1 columns · 1 sample rows · not uploaded")).toBeVisible();
+    await expect(page.getByRole("cell",{name:"machine_id",exact:true}).or(page.getByRole("columnheader",{name:"machine_id",exact:true}))).toBeVisible();
     await expect(page.getByRole("heading",{name:"Source file",exact:true})).toBeVisible();
     await expect(page.getByRole("button",{name:"Import all",exact:true})).toHaveCount(0);
     await page.locator("#dataset").fill(id + "-dataset");
@@ -34,6 +35,7 @@ test("drop CSV before source registration, configure with Bits UI, import and re
     await expect(page.locator("#dataset")).toHaveValue(id + "-dataset");
 
     await page.getByRole("button",{name:"+ New mapping",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Mapping editor",exact:true})).toBeVisible();
     await page.locator("#profile-id").fill(id);
     await page.locator("#profile-name").fill("Browser equipment");
     await page.getByRole("combobox",{name:"Target model"}).click();
@@ -94,4 +96,18 @@ test("source package runs two PIADE profiles in order and records both execution
     await page.getByLabel("Period end (UTC)").fill("2020-01-02T00:00");
     await page.getByRole("button",{name:"Run report"}).click();
     await expect(page.getByRole("heading",{name:"Report result"})).toBeVisible();
+});
+
+
+test("first CSV opens preview and source registration without an empty selector", async ({page}) => {
+    await page.route("**/api/import/sources", async route => {
+        if (route.request().method() === "GET") await route.fulfill({json:[]});
+        else await route.continue();
+    });
+    await openImport(page);
+    await page.locator("#file").setInputFiles({name:"first.csv",mimeType:"text/csv",buffer:Buffer.from("machine_id\nsample-machine\n")});
+    await expect(page.getByRole("cell",{name:"sample-machine",exact:true})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Add source",exact:true})).toBeVisible();
+    await expect(page.getByRole("combobox",{name:"Data source",exact:true})).toHaveCount(0);
+    await expect(page.getByRole("button",{name:"Import all",exact:true})).toHaveCount(0);
 });
