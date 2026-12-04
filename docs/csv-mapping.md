@@ -1,127 +1,12 @@
-# Configurable CSV imports
+# Универсальный CSV-маппинг
 
-Prodexa can map columns from an arbitrary CSV into a supported manufacturing model without writing a new C# parser for each source. Mapping profiles are JSON documents saved in PostgreSQL.
+## 1. Для чего нужен профиль
 
-## CSV mapping workspace
+CSV содержит имена столбцов и текстовые значения, но не содержит надёжного описания их предметного смысла. Например, end может обозначать окончание интервала в Unix seconds, дату в текстовом формате или другое значение. Система не должна угадывать это по названию. Профиль явно задаёт преобразование из формата источника в поддерживаемую сущность.
 
-Start the AppHost and open http://localhost:5081/. In Data import, choose or drop a CSV first, then register or select its source. The file is read locally and remains selected when you switch sources or load a mapping package. The sample opens automatically; if no sources are registered, the first-source form opens instead of an empty selector. A source display name is optional and defaults to its ID. The source ID is the upstream identity namespace; it is not inferred from the filename. Existing namespaces from saved mappings and accepted source records are listed alongside explicit registrations.
+Один профиль создаёт записи одной целевой сущности. Один CSV может обрабатываться несколькими профилями. Например, из журнала оборудования извлекаются уникальные машины и события простоев. Это позволяет использовать общий движок вместо отдельного парсера для каждого поставщика.
 
-The Column mapping panel lists each CSV header with an example value. Select an entity and then one of its fields; unused columns can remain unmapped. Add another destination with + if one column serves several entities. Additional rows can provide a constant or generated ID. Per-entity settings define the profile ID, source revision, source record ID column and row filters. The client groups assignments into one ordinary mapping profile per target entity; use the individual editor for multiple distinct profiles targeting the same entity. Add to import plan checks missing required fields and duplicate destinations before creating drafts. Select or create mapping profiles for that source. Use the separate Visual editor or JSON editor to configure one mapping, or Load mapping JSON to paste/upload a single mapping, an array of mappings, or a source package. A package contains `source: { id, name }` and an ordered `mappings` array. Each mapping must have the same sourceSystem. Profiles can be exported individually. Saved profiles are immutable; use Copy / edit with a new ID for changes.
-
-Select the mappings to execute and arrange them in dependency order. Validate all previews the first 20 consecutive rows without database writes. Import all validates the sample, saves drafts, and uploads the CSV once per selected profile in order. The first failed profile stops the plan; earlier committed batches remain. Use the original profile IDs, dataset ID and row order to replay the same dataset. The preview does not validate the entire file. The 75 MB file limit and 128 KiB preview limit are unchanged.
-
-Import history records one server-side execution per CSV profile, including replays and failures. Failed attempts have unknown counts, since earlier batches may have committed. A process interrupted before recording its result can remain Running. Older uploads are not reconstructed as import jobs.
-
-## PIADE file from the intermediate defense
-
-In Data import, choose raw_data.csv, then use Load example source package, inspect the JSON and select Load profiles. This registers PIADE if necessary and adds the two ordinary profiles to the import plan; it does not import data. Alternatively load [the package](../src/Prodexa.Client/public/examples/piade-source.json) via Load mapping JSON. Set the dataset ID to piade-full when replaying the defense dataset, then choose Validate all and Import all. Equipment must run before Downtime. The package uses the same piade-equipment-v1 and piade-downtime-v2 identifiers, offset timestamps, fractional Unix seconds and filters for both downtime categories. No source is inferred from the CSV.
-
-The full original file is not committed. Browser CI uses a small representative excerpt; full-file import performance is not established by this test.
-
-## Browser and API workflow
-
-Start the development AppHost with `dotnet run --project src/Prodexa.AppHost`, then open **http://localhost:5080/swagger** to test the HTTP endpoints.
-
-1. **Browser only:** use the File API and a CSV parser to read column headers and the first 10–20 rows locally. The file is not uploaded during configuration.
-2. `GET /api/import/sources` lists namespaces; `POST /api/import/sources` registers one, and `GET /api/import/sources/history?sourceSystem=PIADE` lists recent CSV executions. `GET /api/import/targets` — list supported Prodexa models, fields, required flags, conversion types and enum values.
-3. **Browser only:** let the user bind columns to target fields and assemble the mapping JSON. The target property name is the key; `column` is the source CSV header.
-4. `POST /api/import/mappings/preview` — send the **unsaved mapping** and up to 20 locally parsed rows as JSON to validate conversion using the real backend engine. It does not write to PostgreSQL.
-5. `POST /api/import/mappings` — validate and save the completed profile in PostgreSQL. `GET /api/import/mappings` and `GET /api/import/mappings/{id}` load existing definitions.
-6. `POST /api/import/mappings/{id}/import?datasetId=packaging-2020` — upload the full CSV as multipart/form-data field `file` to populate the database. This endpoint has a 75 MB file limit.
-
-The old server-side `POST /api/import/csv/inspect` endpoint has been **removed**. Reading a header and showing original sample rows is the web client's responsibility; the API never needs the entire file to build a mapping.
-
-### Preview request (JSON)
-
-The preview endpoint accepts a mapping definition even **before** it has been saved. For example:
-
-```json
-{
-  "mapping": {
-    "id": "equipment-from-csv",
-    "name": "Import machine identifiers",
-    "sourceSystem": "MES",
-    "target": "Equipment",
-    "fields": {
-      "id": { "column": "machine_id" }
-    }
-  },
-  "datasetId": "mes-2026-11",
-  "rows": [
-    { "machine_id": "EQ-01" },
-    { "machine_id": "EQ-02" }
-  ]
-}
-```
-
-The server returns `rowsScanned`, `filteredRows` and `records` with converted data. For fields with an external identity binding, the preview includes `objectReferences` and the original converted external identifier; the canonical lookup is performed during import. The sample must contain **1–20 rows**, and the request body is capped at **128 KiB**. The client should submit the **first consecutive data rows** if it wants row-number-derived preview IDs to match IDs created when the complete file is imported. A preview does not validate unseen rows.
-
-## JSON mapping format
-
-The example in [piade-downtime-mapping.json](../samples/piade-downtime-mapping.json) uses a single mapping for all machine downtime events:
-
-```json
-{
-  "id": "piade-downtime-v1",
-  "name": "PIADE machine downtime",
-  "sourceSystem": "PIADE",
-  "target": "Downtime",
-  "sourceRevision": "1",
-  "filters": {
-    "type": [
-      "downtime",
-      "scheduled_downtime"
-    ]
-  },
-  "fields": {
-    "id": {
-      "generate": "stable_id"
-    },
-    "equipmentId": {
-      "column": "equipment_ID"
-    },
-    "startAt": {
-      "column": "interval_start",
-      "convertTo": "datetime_utc",
-      "sourceFormat": "iso8601"
-    },
-    "endAt": {
-      "column": "end",
-      "convertTo": "datetime_utc",
-      "sourceFormat": "unix_seconds"
-    },
-    "reasonCode": {
-      "column": "alarm"
-    },
-    "isPlanned": {
-      "column": "type",
-      "equals": "scheduled_downtime",
-      "convertTo": "boolean"
-    }
-  }
-}
-```
-
-PIADE timestamps in `interval_start` carry an explicit UTC offset; `end` contains Unix seconds, including fractional seconds. The profile preserves that timestamp precision.
-
-The keys under `fields` are properties of the **target Prodexa model**. Thus `startAt` binds to `Downtime.StartAt`, while `column: "interval_start"` names the original CSV header. No separate `binding` field is required.
-
-Supported field expressions:
-
-- `column` — read a CSV column.
-- `constant` — supply a constant string, number, boolean, or null.
-- `generate: "stable_id"` — make a stable identifier using source system, profile, dataset ID and source row position.
-- `convertTo` — explicit target type: `string`, `boolean`, `integer`, `decimal`, `enum`, or `datetime_utc`. It must match the destination property's type; otherwise it is inferred.
-- `equals` — only for boolean destination fields. The result is `true` when the CSV string exactly matches the given value.
-- `sourceFormat` — for timestamps only: `iso8601` (must include UTC offset), `utc_naive` (treat a timestamp without an offset as UTC), `unix_seconds`, or `unix_milliseconds`.
-- `referenceSourceSystem` — optional external object namespace for ObjectRelation.fromObjectId, ObjectRelation.toObjectId or ObjectParameter.objectId. The supplied string is looked up through an existing ObjectAlias during import. An unknown alias fails the current batch. See [cross-source identities](production-objects.md#cross-source-identities).
-- `filters` — include only rows whose values appear in the configured allowed list.
-
-Only one of `column`, `constant` or `generate` may be used per target field. All required fields must be mapped. Columns are case-sensitive. Invalid values, columns, target fields and enum names produce HTTP 400.
-
-## Creating the referenced equipment
-
-Importing `Downtime` requires the referenced equipment to exist. You can use another mapping profile for the **same CSV** to create the equipment first:
+## 2. Структура профиля
 
 ```json
 {
@@ -132,36 +17,122 @@ Importing `Downtime` requires the referenced equipment to exist. You can use ano
   "sourceRecordIdColumn": "equipment_ID",
   "sourceRevision": "1",
   "fields": {
-    "id": {
-      "column": "equipment_ID"
+    "id": { "column": "equipment_ID" }
+  }
+}
+```
+
+| Свойство | Назначение |
+| --- | --- |
+| id | Уникальный ID сохранённого профиля, до 100 символов |
+| name | Человекочитаемое имя, до 200 символов |
+| sourceSystem | Пространство источника, до 100 символов |
+| target | Поддерживаемая сущность, регистр значим |
+| sourceRecordIdColumn | Необязательный столбец ID исходной записи |
+| sourceRevision | Ревизия записи, до 100 символов |
+| fields | Словарь правил, ключи — поля целевой модели |
+| filters | Необязательный словарь разрешённых значений по исходным столбцам |
+
+Каталог GET /api/import/targets перечисляет поля, признаки обязательности, типы преобразований и допустимые значения перечислений. Имя целевого поля записывается в camelCase. Имена исходных заголовков должны точно совпадать с CSV.
+
+## 3. Правила полей
+
+В одном правиле используется один способ получения значения: column, constant или generate.
+
+| Правило | Пример | Значение |
+| --- | --- | --- |
+| column | `{"column":"machine_id"}` | Взять исходный столбец |
+| constant | `{"constant":"trace-coil"}` | Использовать одинаковую константу для всех подходящих строк |
+| generate | `{"generate":"stable_id"}` | Получить воспроизводимый строковый ID |
+| convertTo | `"datetime_utc"` | Явно указать преобразование, соответствующее типу поля |
+| sourceFormat | `"unix_seconds"` | Уточнить исходный формат времени |
+| equals | `"scheduled_downtime"` | Сравнить строку для получения boolean |
+| referenceSourceSystem | `"CROSS-ERP"` | Разрешить внешний ID объекта в заданном namespace |
+
+Поддерживаемые типы преобразования: string, boolean, integer, decimal, enum, datetime_utc. Если convertTo не указан, сервер определяет его по целевому типу. Для точных десятичных констант в JSON-редакторе предпочтительны строки: это исключает потерю точности при прохождении через JavaScript.
+
+Обязательное поле не может остаться без значения. Автоматическое добавление stable_id в колонковом редакторе относится только к обязательному строковому полю id, но не к equipmentId, objectId или другим ссылкам.
+
+## 4. Время
+
+| sourceFormat | Исходное значение | Интерпретация |
+| --- | --- | --- |
+| iso8601 | 2020-01-01T11:21:28.907+00:00 | Дата со смещением |
+| utc_naive | 2020-01-01 11:21:28 | Дата без смещения, считается UTC |
+| unix_seconds | 1577877751.957 | Секунды от Unix epoch |
+| unix_milliseconds | 1577877751957 | Миллисекунды от Unix epoch |
+
+Для PIADE interval_start содержит явное смещение, end — дробные Unix seconds. Эти столбцы имеют разные исходные форматы, хотя целевой тип обоих полей datetime_utc. Движок обрабатывает дробные секунды; не следует округлять их до целых в клиенте. Неправильно выбранный sourceFormat вызывает 400 с именем поля, исходным значением и номером записи.
+
+## 5. Фильтры и классификация
+
+```json
+{
+  "filters": {
+    "type": ["downtime", "scheduled_downtime"]
+  },
+  "fields": {
+    "isPlanned": {
+      "column": "type",
+      "equals": "scheduled_downtime",
+      "convertTo": "boolean"
     }
   }
 }
 ```
 
-Importing this profile will skip identical repeated `equipment_ID` values through `sourceRecordIdColumn`. Then import the downtime profile with the same CSV. The underlying source revisions remain separate because record types are part of the provenance key.
+Фрагмент иллюстрирует два независимых механизма, а не полный профиль. Фильтр определяет, создаётся ли запись вообще. equals определяет значение конкретного поля. Сравнение строк точное, с учётом регистра. Значения одного фильтра объединяются по принципу ИЛИ; фильтры разных столбцов — по принципу И.
 
-## Idempotency and large files
+| type | Проходит фильтр? | isPlanned |
+| --- | --- | --- |
+| scheduled_downtime | Да | true |
+| downtime | Да | false |
+| idle | Нет | Запись не создаётся |
+| performance_loss | Нет | Запись не создаётся |
 
-The API derives a deterministic source ID from the `datasetId` and row position when `sourceRecordIdColumn` is omitted. Supply **the same datasetId** when replaying the same file. The first import persists `SourceRecord` entries. Replaying identical data skips previously imported records, while changing their content under the same source revision causes an HTTP 409 conflict. For row-number-based IDs, inserting or reordering source rows changes their identity; use a stable source ID column when available.
+Без фильтра idle и performance_loss ошибочно станут событиями Downtime с isPlanned=false. Поэтому фильтр находится в профиле Downtime. Для извлечения Equipment ограничение по категории события не нужно.
 
-Large imports are processed in batches of 500 mapped rows. **Each batch commits independently.** If a late row fails validation, earlier batches remain committed; correct the data and retry the same dataset ID to safely skip already stored rows. The client-selected preview checks at most 20 rows and therefore does not guarantee validation of the entire file.
+## 6. Идентичность
 
-The importer does not infer missing production orders, downtime classifications or material norms. It only converts values explicitly supplied by the CSV and mapping definition.
+Если sourceRecordIdColumn указан, его значение становится ID исходной записи. Для Equipment повторяющиеся equipment_ID должны обозначать одну и ту же машину. Для событий простоя оборудование повторяется, но payload события различается, поэтому использовать equipment_ID как исходный ID события нельзя.
 
-## UI architecture
+Если sourceRecordIdColumn отсутствует, ID выводится из стабильной идентичности набора и строки. generate: stable_id также формирует воспроизводимый ID, учитывающий источник, профиль, цель, Dataset ID и номер записи. Смена ID профиля, набора или порядка строк может создать новые идентификаторы вместо повтора старых.
 
-The built-in web client implements the editor without transmitting the source CSV until the final import:
+## 7. Пакет профилей
 
-- Read and display the CSV header and sample using a client-side CSV parser (including quoted fields and encoding considerations).
-- Ask `GET /api/import/targets` for available destination properties.
-- Let the user select source columns, constants, generated IDs, type conversions and filters.
-- Assemble the JSON mapping in the browser and submit it with up to 20 sample rows to `POST /api/import/mappings/preview`.
-- Save the mapping with `POST /api/import/mappings`; only upload the complete file to `POST /api/import/mappings/{id}/import` when the user explicitly starts importing.
-- For large CSV files, parse or sample in a Web Worker to keep the browser responsive.
+Клиент принимает один JSON-профиль, массив профилей или объект source + mappings. Готовый [пакет PIADE](../src/Prodexa.Client/public/examples/piade-source.json) содержит Equipment первым и Downtime вторым. Это клиентский формат загрузки: API POST /api/import/mappings принимает один профиль, а не целый пакет.
 
-Swagger provides manual HTTP forms for development and testing alongside the browser workspace. Swagger UI is enabled only in the development environment. The import API currently has no authentication, so it should not be exposed to untrusted networks.
+Все профили пакета должны принадлежать одному указанному источнику. Повторяющийся ID с отличающимися правилами отклоняется. Сохранённые профили неизменяемы; Copy / edit создаёт новый ID. Смена ID требует оценки последствий для уже импортированных данных.
 
-### Mapping controls and validation
+## 8. Внешние ссылки
 
-The mapping selectors support text search. Fields already assigned in another row remain visible but cannot be selected twice. The comparison and row-filter editors offer values from a local scan of the CSV. This scan retains at most 100 distinct values per column, each up to 512 characters; other values can be entered manually. The initial 20-row preview remains separate from this scan. It does not establish that every row can be converted or imported. Required string `id` fields without an explicit assignment receive `stable_id`; references to other entities still need an explicit mapping. For PIADE, apply the `type` filter only to Downtime, not Equipment, and use `equipment_ID` as the Equipment source record ID column. Keep the Equipment profile before Downtime in the execution plan.
+```json
+"objectId": {
+  "column": "lot_no",
+  "referenceSourceSystem": "CROSS-ERP"
+}
+```
+
+Это правило ищет ObjectAlias по namespace CROSS-ERP и значению lot_no. Сервер записывает канонический ID. Поддерживаются ObjectRelation.fromObjectId, ObjectRelation.toObjectId и ObjectParameter.objectId. Если namespace не указан, значение воспринимается как канонический ID. При preview lookup не выполняется; отсутствие алиаса выявится при импорте.
+
+## 9. Проверки и границы
+
+Клиент читает образец до 20 строк. Web Worker отдельно сканирует весь CSV для подсказок, удерживая не более 100 различных значений на столбец длиной до 512 символов. Другие значения доступны для ручного ввода. Эта операция не доказывает корректность всех преобразований.
+
+Визуальный редактор проверяет обязательность и дубли назначений. Сервер проверяет профиль, затем преобразование образца. Полный импорт выполняет проверку фактических записей, ссылок и конфликтов. Preview не сохраняет записи и не гарантирует успешность полного файла.
+
+| Ограничение | Значение |
+| --- | --- |
+| Размер CSV | 75 000 000 байт |
+| Preview body | 131 072 байта |
+| Строки preview | 1–20 |
+| Поля одной строки preview | 1–100 |
+| Длина значения preview | До 8192 символов |
+| Dataset ID | 1–100 символов |
+| Транзакционный пакет CSV | До 500 преобразованных записей |
+
+CSV должен иметь заголовок, разделитель-запятую, корректное экранирование кавычек; используйте UTF-8. Поддержка любых произвольных форматов Excel, разделителей, неизвестных типов и автоматическое понимание семантики не заявляется.
+
+## 10. Практический API workflow
+
+GET /api/import/targets → POST /api/import/mappings/preview → POST /api/import/mappings → POST /api/import/mappings/{id}/import?datasetId=… . Подробные запросы приведены в [HTTP API](api-reference.md). Для браузерного сценария см. [руководство](user-guide.md).
