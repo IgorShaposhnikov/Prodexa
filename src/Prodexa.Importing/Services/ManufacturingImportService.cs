@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using Prodexa.Core.Importing;
 using Prodexa.Core.Materials;
@@ -113,7 +114,20 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
 
         try
         {
+            var objects = context.ChangeTracker.Entries<ProductionObject>()
+                .Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity).ToList();
+            var relations = context.ChangeTracker.Entries<ObjectRelation>()
+                .Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity).ToList();
+
+            // Acquire the graph lock before writing canonical records so startup reconciliation
+            // and other projection writers see a consistent set of committed objects.
+            if (objects.Count > 0 || relations.Count > 0)
+            {
+                await ProductionGraph.AcquireWriteLockAsync((NpgsqlTransaction)transaction.GetDbTransaction(), cancellationToken);
+            }
+
             await context.SaveChangesAsync(cancellationToken);
+            await ProductionGraph.ProjectAsync((NpgsqlTransaction)transaction.GetDbTransaction(), objects, relations, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
             // A single upload can contain thousands of batches; do not retain all imported entities.

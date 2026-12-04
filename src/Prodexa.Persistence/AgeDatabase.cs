@@ -1,5 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace Prodexa.Persistence;
 
@@ -14,28 +16,67 @@ public static class AgeDatabase
     /// </summary>
     public static async Task InitializeAsync(ProdexaDbContext context, CancellationToken cancellationToken = default)
     {
-        await context.Database.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var dbTransaction = (NpgsqlTransaction)transaction.GetDbTransaction();
 
-        try
+        await ProductionGraph.AcquireWriteLockAsync(dbTransaction, cancellationToken);
+        await ExecuteAsync(dbTransaction, "CREATE EXTENSION IF NOT EXISTS age", cancellationToken);
+        await PrepareSessionAsync(dbTransaction, cancellationToken);
+        await ExecuteAsync(dbTransaction, """
+            SELECT ag_catalog.create_graph('prodexa')
+            WHERE NOT EXISTS (
+                SELECT 1 FROM ag_catalog.ag_graph WHERE name = 'prodexa'
+            )
+            """, cancellationToken);
+
+        await ExecuteAsync(dbTransaction, """
+            SELECT ag_catalog.create_vlabel('prodexa', 'ProductionObject')
+            WHERE NOT EXISTS (
+                SELECT 1 FROM ag_catalog.ag_label AS l JOIN ag_catalog.ag_graph AS g ON l.graph = g.graphid
+                WHERE g.name = 'prodexa' AND l.name = 'ProductionObject'
+            )
+            """, cancellationToken);
+
+        await ExecuteAsync(dbTransaction, """
+            SELECT ag_catalog.create_elabel('prodexa', 'OBJECT_RELATION')
+            WHERE NOT EXISTS (
+                SELECT 1 FROM ag_catalog.ag_label AS l JOIN ag_catalog.ag_graph AS g ON l.graph = g.graphid
+                WHERE g.name = 'prodexa' AND l.name = 'OBJECT_RELATION'
+            )
+            """, cancellationToken);
+
+        await ReconcileAsync(context, dbTransaction, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Reconciles existing append-only relational data when upgrading a database.
+    /// Objects must be projected before any relationships.
+    /// </summary>
+    private static async Task ReconcileAsync(ProdexaDbContext context, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        const int batchSize = 500;
+
+        for (var offset = 0; ; offset += batchSize)
         {
-            var connection = context.Database.GetDbConnection();
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var objects = await context.ProductionObjects.AsNoTracking().OrderBy(item => item.Id)
+                .Skip(offset).Take(batchSize).ToListAsync(cancellationToken);
 
-            await ExecuteAsync(transaction, "SELECT pg_advisory_xact_lock(6172391701)", cancellationToken);
-            await ExecuteAsync(transaction, "CREATE EXTENSION IF NOT EXISTS age", cancellationToken);
-            await PrepareSessionAsync(transaction, cancellationToken);
-            await ExecuteAsync(transaction, """
-                SELECT ag_catalog.create_graph('prodexa')
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM ag_catalog.ag_graph WHERE name = 'prodexa'
-                )
-                """, cancellationToken);
+            if (objects.Count == 0)
+                break;
 
-            await transaction.CommitAsync(cancellationToken);
+            await ProductionGraph.ProjectAsync(transaction, objects, [], cancellationToken);
         }
-        finally
+
+        for (var offset = 0; ; offset += batchSize)
         {
-            await context.Database.CloseConnectionAsync();
+            var relations = await context.ObjectRelations.AsNoTracking().OrderBy(item => item.Id)
+                .Skip(offset).Take(batchSize).ToListAsync(cancellationToken);
+
+            if (relations.Count == 0)
+                break;
+
+            await ProductionGraph.ProjectAsync(transaction, [], relations, cancellationToken);
         }
     }
 

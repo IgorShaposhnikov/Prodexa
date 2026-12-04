@@ -34,12 +34,13 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Applies all committed migrations before the tests run.
+    /// Applies all committed migrations and initializes the production graph before tests run.
     /// </summary>
     public async Task InitializeAsync()
     {
         await using var context = CreateContext();
         await context.Database.MigrateAsync();
+        await AgeDatabase.InitializeAsync(context);
     }
 
     /// <summary>
