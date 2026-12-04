@@ -58,3 +58,7 @@ A standalone API deployment must initialize AGE after migrations before importin
 External aliases are resolved to canonical object IDs before projection; aliases themselves are stored only in the relational model. The client displays graph neighborhoods; graph performance testing on large external datasets remains open.
 
 References: [Apache AGE setup](https://age.apache.org/age-manual/master/intro/setup.html), [prepared statements](https://age.apache.org/age-manual/master/advanced/prepared_statements.html), [official Docker images](https://hub.docker.com/r/apache/age/tags).
+
+## Browser exploration
+
+Open Graph in the client at http://localhost:5081/. Search or filter the object catalog, select a root object and set depth, direction and edge limit. The graph endpoint returns a bounded directed neighborhood; selecting a vertex makes it the new root. Zoom controls change presentation only. The relationship table lists each returned edge, including parallel edges. A truncated result is not the complete graph. The Objects workspace separately exposes parameter history, direct links and external IDs. Legacy Equipment and Downtime records are not automatically converted into graph vertices; register ProductionObject and ObjectRelation records to explore their relationships.
