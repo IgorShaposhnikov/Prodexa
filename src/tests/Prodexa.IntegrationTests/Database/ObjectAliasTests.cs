@@ -278,6 +278,28 @@ public sealed class ObjectAliasTests(PostgreSqlFixture database)
     }
 
     /// <summary>
+    /// The overview aggregates real PostgreSQL records by source and type without client-side row loading.
+    /// </summary>
+    [Fact]
+    public async Task StorageOverview_ReturnsSourceCountsAndRecordTypes()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+        var sample = await SeedAsync(client);
+
+        var summary = await client.GetFromJsonAsync<StorageOverview>("/api/storage-overview");
+        Assert.NotNull(summary);
+        var source = Assert.Single(summary.Sources, item => item.SourceSystem == sample.Mes);
+
+        Assert.Equal(8, source.Count);
+        Assert.Equal(2, Assert.Single(source.RecordTypes, item => item.RecordType == "ProductionObject").Count);
+        Assert.Equal(3, Assert.Single(source.RecordTypes, item => item.RecordType == "ObjectAlias").Count);
+        Assert.Equal(source.Count, source.RecordTypes.Sum(item => item.Count));
+        Assert.Equal(summary.SourceRecords, summary.Sources.Sum(item => item.Count));
+        Assert.True(source.LatestReceivedAt > DateTimeOffset.MinValue);
+    }
+
+    /// <summary>
     /// Registers two canonical objects and independent MES and ERP identities.
     /// </summary>
     private static async Task<Sample> SeedAsync(HttpClient client)

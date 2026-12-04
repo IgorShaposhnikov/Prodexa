@@ -7,7 +7,17 @@ test("original import workflow runs through Svelte and the Aspire API", async ({
     await page.getByRole("button", { name: "Data import", exact: true }).click();
     await expect(page.getByRole("heading", { name: "CSV import", exact: true })).toBeVisible();
     await expect(page.getByText("API connected")).toBeVisible();
-    await page.locator("#file").setInputFiles({ name: id + ".csv", mimeType: "text/csv", buffer: Buffer.from("machine_id\n" + id + "\n") });
+    const transfer = await page.evaluateHandle(({ id }) => {
+        const data = new DataTransfer();
+        data.items.add(new File(["machine_id\n" + id + "\n"], id + ".csv", { type: "text/csv" }));
+        return data;
+    }, { id });
+    const zone = page.getByRole("region", { name: "CSV file drop area" });
+    await zone.dispatchEvent("dragenter", { dataTransfer: transfer });
+    await expect(zone).toHaveClass(/dragging/);
+    await zone.dispatchEvent("dragover", { dataTransfer: transfer });
+    await zone.dispatchEvent("drop", { dataTransfer: transfer });
+    await transfer.dispose();
     await expect(page.getByText("1 columns · 1 sample rows · not uploaded")).toBeVisible();
     await page.locator("#profile-id").fill(id);
     await page.locator("#profile-name").fill("Browser smoke");
@@ -29,6 +39,12 @@ test("original import workflow runs through Svelte and the Aspire API", async ({
     await expect(page.getByRole("heading", { name: "Objects & graph" })).toBeVisible();
     await page.getByRole("button", { name: "Data import" }).click();
     await expect(page.locator("#profile-id")).toHaveValue(id);
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    const source = page.getByRole("navigation", { name: "Source systems" }).getByRole("button", { name: new RegExp(id) });
+    await expect(source).toBeVisible();
+    await source.click();
+    await expect(page.getByRole("heading", { name: "Records by type" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Equipment", exact: true })).toBeVisible();
 });
 
 test("PIADE format from the intermediate defense is recognized and imported", async ({ page }) => {

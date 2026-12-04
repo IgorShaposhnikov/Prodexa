@@ -1,5 +1,5 @@
 <script>
-    import { get } from "../lib/api.js";
+    import { get, readResponse } from "../lib/api.js";
     const types = [{ label: "Object types", path: "/object-types", target: "ObjectType" }, { label: "Relation types", path: "/relation-types", target: "RelationType" }, { label: "Parameter definitions", path: "/parameter-definitions", target: "ParameterDefinition" }];
     let index = $state(0);
     let rows = $state([]);
@@ -39,7 +39,7 @@
                 if (valueKind === "Number" && unitId.trim()) data.unitId = unitId.trim();
             }
             const response = await fetch("/api/import/records", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceSystem: "PRODEXA-CATALOG", records: [{ recordType: types[index].target, sourceRecordId: data.id, sourceRevision: "1", data }] }) });
-            if (!response.ok) throw new Error(await response.text());
+            await readResponse(response);
             id = ""; name = ""; unitId = ""; refresh++;
         } catch (reason) { error = reason.message; }
         finally { busy = false; }

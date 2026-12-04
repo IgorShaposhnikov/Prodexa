@@ -15,9 +15,27 @@ public sealed class ObjectQueryService(ProdexaDbContext context)
     /// </summary>
     public async Task<StorageOverview> GetOverviewAsync(CancellationToken cancellationToken)
     {
-        var sources = await context.SourceRecords.GroupBy(item => item.SourceSystem)
-            .Select(group => new StorageSource(group.Key, group.LongCount(), group.Max(item => item.ReceivedAt)))
-            .OrderBy(item => item.SourceSystem).ToListAsync(cancellationToken);
+        // Aggregate in SQL; construct nested response records only after materializing the grouped rows.
+        var groups = await context.SourceRecords
+            .GroupBy(item => new { item.SourceSystem, item.RecordType })
+            .Select(group => new
+            {
+                group.Key.SourceSystem,
+                group.Key.RecordType,
+                Count = group.LongCount(),
+                LatestReceivedAt = group.Max(item => item.ReceivedAt)
+            })
+            .ToListAsync(cancellationToken);
+
+        var sources = groups.GroupBy(item => item.SourceSystem, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new StorageSource(
+                group.Key,
+                group.Sum(item => item.Count),
+                group.Max(item => item.LatestReceivedAt),
+                group.OrderBy(item => item.RecordType, StringComparer.Ordinal)
+                    .Select(item => new StorageRecordType(item.RecordType, item.Count)).ToList()))
+            .ToList();
 
         return new StorageOverview(
             await context.ProductionObjects.LongCountAsync(cancellationToken),

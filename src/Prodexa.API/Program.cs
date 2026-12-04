@@ -17,6 +17,7 @@ builder.Services.AddDbContext<ProdexaDbContext>((serviceProvider, options) =>
 });
 
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
 
 var productionModule = new Prodexa.Production.ModuleInitializer();
 productionModule.AddServices(builder.Services);
@@ -62,6 +63,8 @@ if (migrateOnStartup || initializeAge)
     }
 }
 
+// Keep exception details in server logs instead of returning request headers to API clients.
+app.UseExceptionHandler();
 app.MapControllers();
 
 if (app.Environment.IsDevelopment())

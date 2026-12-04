@@ -8,4 +8,9 @@ public sealed record StorageOverview(long Objects, long Relations, long Observat
 /// <summary>
 /// Accepted revisions grouped by their provenance source, not by import job.
 /// </summary>
-public sealed record StorageSource(string SourceSystem, long Count, DateTimeOffset LatestReceivedAt);
+public sealed record StorageSource(string SourceSystem, long Count, DateTimeOffset LatestReceivedAt, IReadOnlyList<StorageRecordType> RecordTypes);
+
+/// <summary>
+/// Number of accepted revisions of a particular record type in a source.
+/// </summary>
+public sealed record StorageRecordType(string RecordType, long Count);

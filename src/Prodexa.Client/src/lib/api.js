@@ -9,11 +9,19 @@ export function url(path, values = {}) {
 
 export async function get(path, values, signal) {
     const response = await fetch(url(path, values), { signal, headers: { Accept: "application/json" } });
+    return readResponse(response);
+}
+
+// Development exception pages can contain request headers and stack traces. Never render them.
+export async function readResponse(response) {
+    if (response.status >= 500) {
+        throw new Error(`${response.status} — Server error. See the API console in Aspire for details.`);
+    }
     const text = await response.text();
     let data;
     try { data = JSON.parse(text); } catch { data = text; }
     if (!response.ok) {
-        const detail = typeof data === "string" ? data : data?.detail || data?.title || JSON.stringify(data?.errors || data);
+        const detail = typeof data === "string" ? (/^\s*</.test(data) ? "Request failed." : data.slice(0, 1000)) : data?.detail || data?.title || JSON.stringify(data?.errors || data);
         throw new Error(response.status + (detail ? " — " + detail : ""));
     }
     return data;

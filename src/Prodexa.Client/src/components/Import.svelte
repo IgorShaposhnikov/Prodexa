@@ -1,5 +1,6 @@
 <script>
     import { onMount } from "svelte";
+    import { readResponse } from "../lib/api.js";
     import { readCsvSample } from "../lib/csv-sample.mjs";
     import { buildMapping, fieldState, signature, supportsReference } from "../lib/mapping.mjs";
     import DataTable from "./DataTable.svelte";
@@ -15,6 +16,10 @@
     let columns = $state([]);
     let rows = $state([]);
     let file = $state(null);
+    let fileInput;
+    let dragDepth = $state(0);
+    let columnFilter = $state("");
+    let filteredColumns = $derived(columns.filter(column => column.toLowerCase().includes(columnFilter.toLowerCase())));
     let fileName = $state("");
     let fileInfo = $state("UTF-8, comma separated · up to 75 MB");
     let datasetId = $state("");
@@ -42,14 +47,7 @@
 
     async function request(path, init = {}) {
         const response = await fetch("/api/import" + path, init);
-        const text = await response.text();
-        let data;
-        try { data = JSON.parse(text); } catch { data = text; }
-        if (!response.ok) {
-            const detail = typeof data === "string" ? data : data?.detail || data?.title || JSON.stringify(data?.errors || data);
-            throw new Error(response.status + " — " + detail);
-        }
-        return data;
+        return readResponse(response);
     }
 
     function jsonRequest(body) {
@@ -111,8 +109,62 @@
         finally { busy = false; }
     }
 
-    async function chooseFile(event) {
+    function isFileDrag(event) {
+        return Array.from(event.dataTransfer?.types || []).includes("Files");
+    }
+
+    function dragEnter(event) {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        if (!busy) dragDepth++;
+    }
+
+    function dragOver(event) {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = busy ? "none" : "copy";
+    }
+
+    function dragLeave() {
+        dragDepth = Math.max(0, dragDepth - 1);
+    }
+
+    function preventFileNavigation(event) {
+        if (isFileDrag(event)) event.preventDefault();
+    }
+
+    function dropFile(event) {
+        event.preventDefault();
+        dragDepth = 0;
+        if (busy) return;
+
+        const files = event.dataTransfer?.files;
+        if (files?.length !== 1) {
+            notify("Drop one CSV file at a time.", true);
+            return;
+        }
+
+        if (fileInput) fileInput.value = "";
+        loadFile(files[0]);
+    }
+
+    function chooseFile(event) {
         const selected = event.currentTarget.files[0];
+        event.currentTarget.value = "";
+        if (selected) loadFile(selected);
+    }
+
+    async function loadFile(selected) {
+        if (!selected || busy) return;
+        if (!/\.csv$/i.test(selected.name)) {
+            notify("Choose a CSV file (.csv).", true);
+            return;
+        }
+        if (!selected.size || selected.size > 75_000_000) {
+            notify("Choose a nonempty CSV no larger than 75 MB.", true);
+            return;
+        }
+
         await action(async () => {
             file = null;
             columns = [];
@@ -120,12 +172,11 @@
             resetResults();
             fileName = selected?.name || "";
             fileInfo = selected ? (selected.size / 1_000_000).toFixed(2) + " MB · local file" : "UTF-8, comma separated · up to 75 MB";
-            if (!selected) return;
-            if (!selected.size || selected.size > 75_000_000) throw new Error("Choose a nonempty CSV no larger than 75 MB.");
             const sample = await readCsvSample(selected);
             file = selected;
             columns = sample.columns;
             rows = sample.rows;
+            columnFilter = "";
             if (!datasetId) datasetId = selected.name.replace(/\.csv$/i, "").slice(0, 100);
             notify("CSV header and sample read locally.");
         });
@@ -192,16 +243,36 @@
     onMount(() => { initialize(); });
 </script>
 
+<svelte:window ondragover={preventFileNavigation} ondrop={preventFileNavigation}/>
+
 <div class="page-heading">
     <div><p class="eyebrow">DATA INTEGRATION</p><h1>CSV import</h1><p>Connect a source file to your manufacturing data model.</p></div>
     <span class:error={!targets.length && status === "API unavailable"} class="status" role="status">{status}</span>
 </div>
 <div class="workspace-split import-workspace">
-    <aside class="workspace-sidebar"><p class="sidebar-label">IMPORT WORKSPACE</p><nav aria-label="Import steps"><a href="#source-file"><span class="step-mini">01</span> Source file</a><a href="#mapping-profile"><span class="step-mini">02</span> Mapping profile</a><a href="#validate-import"><span class="step-mini">03</span> Validate and import</a></nav><div class="sidebar-divider"></div><p class="sidebar-label">CURRENT FILE</p><p class="sidebar-file">{fileName || "No file selected"}</p>{#if file}<p class="muted">{columns.length} columns · {rows.length} preview rows</p>{/if}<p class="sidebar-label mt-5">PROFILE</p><p class="sidebar-file">{profile.id || "New profile"}</p></aside>
+    <aside class="workspace-sidebar">
+        <p class="sidebar-label">SOURCE FILE</p>
+        <p class="sidebar-file">{fileName || "No file selected"}</p>
+        {#if file}
+            <dl class="source-properties mt-3"><dt>Size</dt><dd>{(file.size / 1_000_000).toFixed(2)} MB</dd><dt>Columns</dt><dd>{columns.length}</dd><dt>Preview rows</dt><dd>{rows.length}</dd><dt>Format</dt><dd>{matchesPiade(columns) ? "PIADE-compatible" : "CSV"}</dd></dl>
+            <div class="sidebar-divider"></div>
+            <label class="mb-2">Source columns<input type="search" bind:value={columnFilter} placeholder="Filter columns…"></label>
+            <div class="column-list">{#each filteredColumns as column (column)}<div><span class="column-icon">#</span><span class="break-all">{column}</span></div>{:else}<p class="muted">No matching columns.</p>{/each}</div>
+        {:else}<p class="muted mt-2">Choose or drop a file to inspect its structure.</p>{/if}
+        <div class="sidebar-divider"></div>
+        <p class="sidebar-label">CURRENT MAPPING</p>
+        <dl class="source-properties"><dt>Profile</dt><dd>{profile.id || "New profile"}</dd><dt>Target</dt><dd>{profile.target || "Not selected"}</dd><dt>Mapped fields</dt><dd>{Object.keys(mapping.fields).length} / {fields.length}</dd><dt>Dataset</dt><dd>{datasetId || "—"}</dd></dl>
+    </aside>
     <fieldset disabled={busy} class="workspace-content">
     <section class="panel" id="source-file">
         <div class="section-heading"><span class="step">01</span><div><h2>Source file</h2><p>Read columns and sample rows in your browser. The file stays local until import.</p></div></div>
-        <label class="dropzone" for="file"><strong>{fileName || "Choose a CSV file"}</strong><span>{fileInfo}</span><input type="file" id="file" accept=".csv,text/csv" onchange={chooseFile}></label>
+        <div class="dropzone" class:dragging={dragDepth > 0} role="region" aria-label="CSV file drop area" ondragenter={dragEnter} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropFile}>
+            <strong>{dragDepth > 0 ? "Drop CSV here" : fileName || "Drag and drop a CSV file"}</strong>
+            <span>{fileInfo}</span>
+            <button type="button" class="secondary" onclick={() => fileInput.click()} disabled={busy}>{file ? "Choose another file" : "Choose file"}</button>
+            <input class="sr-only" type="file" id="file" aria-label="Choose CSV file" accept=".csv,text/csv" bind:this={fileInput} onchange={chooseFile}>
+        </div>
+        {#if failed && message}<p class="error mt-2" role="alert">{message}</p>{/if}
         {#if file}<div id="source-summary" class="muted">{columns.length} columns · {rows.length} sample rows · not uploaded</div><DataTable {columns} {rows}/>{/if}
     </section>
     <section class="panel" id="mapping-profile">
