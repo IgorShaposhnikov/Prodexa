@@ -1,8 +1,11 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 using Prodexa.Persistence;
 using Xunit;
+using EquipmentResource = Prodexa.Core.Resources.Equipment;
 
 namespace Prodexa.IntegrationTests.Database;
 
@@ -97,6 +100,63 @@ public sealed class AgeDatabaseTests(PostgreSqlFixture database)
             """, connection, verification);
 
         Assert.Equal("0", Assert.IsType<string>(await count.ExecuteScalarAsync()));
+        await verification.CommitAsync();
+    }
+
+    /// <summary>
+    /// Relational and graph writes share an EF Core transaction and roll back together.
+    /// Parameter values are bound rather than interpolated into Cypher.
+    /// </summary>
+    [Fact]
+    public async Task Cypher_SharesRelationalTransaction()
+    {
+        var equipmentId = $"EQ-AGE-{Guid.NewGuid():N}";
+
+        await using (var context = database.CreateContext())
+        {
+            await AgeDatabase.InitializeAsync(context);
+            await using var transaction = await context.Database.BeginTransactionAsync();
+
+            context.Equipment.Add(new EquipmentResource { Id = equipmentId });
+            await context.SaveChangesAsync();
+
+            var dbTransaction = (NpgsqlTransaction)transaction.GetDbTransaction();
+            await AgeDatabase.PrepareSessionAsync(dbTransaction);
+
+            await using var create = new NpgsqlCommand("""
+                SELECT result::text FROM ag_catalog.cypher('prodexa', $
+                    CREATE (n:AgeSmokeEquipment {id: $id})
+                    RETURN n.id
+                $, $1) AS (result ag_catalog.agtype)
+                """, dbTransaction.Connection, dbTransaction);
+
+            create.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Unknown, Value = JsonSerializer.Serialize(new { id = equipmentId }) });
+            await create.PrepareAsync();
+
+            Assert.Equal(equipmentId, Assert.IsType<string>(await create.ExecuteScalarAsync()));
+            Assert.True(await context.Equipment.AsNoTracking().AnyAsync(item => item.Id == equipmentId));
+
+            await transaction.RollbackAsync();
+        }
+
+        await using var verificationContext = database.CreateContext();
+        Assert.False(await verificationContext.Equipment.AsNoTracking().AnyAsync(item => item.Id == equipmentId));
+
+        await using var verification = await verificationContext.Database.BeginTransactionAsync();
+        var verificationTransaction = (NpgsqlTransaction)verification.GetDbTransaction();
+        await AgeDatabase.PrepareSessionAsync(verificationTransaction);
+
+        await using var query = new NpgsqlCommand("""
+            SELECT result::text FROM ag_catalog.cypher('prodexa', $
+                MATCH (n) WHERE n.id = $id
+                RETURN count(n)
+            $, $1) AS (result ag_catalog.agtype)
+            """, verificationTransaction.Connection, verificationTransaction);
+
+        query.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Unknown, Value = JsonSerializer.Serialize(new { id = equipmentId }) });
+        await query.PrepareAsync();
+
+        Assert.Equal("0", Assert.IsType<string>(await query.ExecuteScalarAsync()));
         await verification.CommitAsync();
     }
 }
