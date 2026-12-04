@@ -386,7 +386,7 @@
 
 {#if toast}
     <div class="fixed bottom-12 right-3 z-[60] flex max-h-[60dvh] w-[min(440px,calc(100vw-24px))] items-start gap-3 overflow-auto rounded-md border bg-[var(--surface)] p-3 shadow-lg" style:border-color={toast.error ? "var(--danger)" : "var(--success)"} role={toast.error ? "alert" : "status"} aria-label="Import notification">
-        <div class="min-w-0 flex-1"><strong style:color={toast.error ? "var(--danger)" : "var(--success)"}>{toast.error ? "Import error" : "Import completed"}</strong><p class="mt-1 break-words text-ink">{toast.text}</p></div>
+        <div class="min-w-0 flex-1"><strong style:color={toast.error ? "var(--danger)" : "var(--success)"}>{toast.error ? "Import error" : "Import completed"}</strong><p class="mt-1 break-words text-ink">{toast.error ? toast.text : "All selected mappings finished successfully."}</p></div>
         <button class="icon-button shrink-0" aria-label="Dismiss notification" onclick={() => toast = null}>×</button>
     </div>
 {/if}

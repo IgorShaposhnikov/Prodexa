@@ -95,7 +95,7 @@
                     {/each}
                 {:else}<p class="muted">Choose a destination model above. Its fields will appear here; for each field, choose a CSV column, constant or generated ID. Unused CSV columns do not need a mapping.</p>{/if}
             </div>
-            <div class="subheading"><div><h3>Row filters</h3><p>All filters must match. Enter one allowed value per line.</p></div><button class="secondary" onclick={() => filters = [...filters,{column:"",values:""}]}>Add filter</button></div>
+            <div class="subheading"><div><h3>Row filters</h3><p>All filters must match. Select or type allowed values in each filter.</p></div><button class="secondary" onclick={() => filters = [...filters,{column:"",values:""}]}>Add filter</button></div>
             {#each filters as filter, index (filter)}
                 <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_5rem] items-start gap-2.5 mb-2 max-[820px]:grid-cols-1"><label>CSV column<Select label={"Filter " + (index+1) + " column"} bind:value={filter.column} onchange={() => { filter.values = ""; filter.originalValues = []; filter.initialText = ""; }} options={columnsFor(filter.column)}/></label><label>Allowed values<CsvValueSelect value={filter.originalValues ?? (filter.values ? filter.values.split(/\r?\n/) : [])} {rows} {catalog} column={filter.column} label={"Filter " + (index+1) + " allowed values"} multiple disabled={!filter.column} onvalueschange={values => { filter.originalValues = values; filter.initialText = values.join("\n"); filter.values = filter.initialText; }}/></label><button class="danger mt-[1.25rem] h-8" onclick={() => filters = filters.filter((_, i) => i !== index)}>Remove</button></div>
             {/each}
