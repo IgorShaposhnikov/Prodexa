@@ -32,8 +32,9 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
     public async Task<List<EquipmentCoverage>> GetCoverageAsync(string? sourceSystem, CancellationToken cancellationToken)
     {
         return await Events(sourceSystem).GroupBy(item => item.EquipmentId)
+            .OrderBy(group => group.Key)
             .Select(group => new EquipmentCoverage(group.Key, group.Min(item => item.StartAt), group.Max(item => item.EndAt), group.Count()))
-            .OrderBy(item => item.EquipmentId).ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
     }
 
     /// <summary>
