@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Prodexa.Core.Resources;
+using EquipmentPosition = Prodexa.Core.Resources.Equipment;
 using Prodexa.Equipment.Models;
 using Prodexa.Persistence;
 
@@ -40,14 +41,14 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
     /// <summary>
     /// Lists equipment positions, optionally restricted to their recorded source provenance.
     /// </summary>
-    public async Task<List<Equipment>> GetEquipmentAsync(string? sourceSystem, int offset, int limit, CancellationToken cancellationToken)
+    public async Task<List<EquipmentPosition>> GetEquipmentAsync(string? sourceSystem, int offset, int limit, CancellationToken cancellationToken)
     {
         var equipment = context.Equipment.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(sourceSystem))
         {
             equipment = equipment.Where(item => context.SourceRecords.Any(record =>
-                record.SourceSystem == sourceSystem && record.RecordType == nameof(Equipment) && record.TargetId == item.Id));
+                record.SourceSystem == sourceSystem && record.RecordType == nameof(EquipmentPosition) && record.TargetId == item.Id));
         }
 
         return await equipment.OrderBy(item => item.Id).Skip(offset).Take(limit).ToListAsync(cancellationToken);

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Prodexa.Equipment.Models;
 using Prodexa.Core.Resources;
+using EquipmentPosition = Prodexa.Core.Resources.Equipment;
 using Prodexa.Equipment.Services;
 
 namespace Prodexa.Equipment.Controllers;
@@ -25,7 +26,7 @@ public sealed class EquipmentController(EquipmentAnalysisService analysis) : Con
     /// Lists canonical equipment positions with optional source filtering.
     /// </summary>
     [HttpGet]
-    public async Task<ActionResult<List<Equipment>>> GetEquipment([FromQuery] string? sourceSystem, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50)
+    public async Task<ActionResult<List<EquipmentPosition>>> GetEquipment([FromQuery] string? sourceSystem, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50)
     {
         if (offset < 0 || limit is < 1 or > 500)
         {

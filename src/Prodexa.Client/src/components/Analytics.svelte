@@ -8,7 +8,7 @@
     let report = $state(1);
     let equipment = $state("");
     let { active = true, initialSource = "" } = $props();
-    let source = $state(initialSource);
+    let source = $state("");
     let sources = $state([]);
     let coverage = $state([]);
     let loading = $state(false);
