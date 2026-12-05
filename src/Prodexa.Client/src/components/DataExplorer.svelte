@@ -6,6 +6,7 @@
     let { active = true, initialSource = "" } = $props();
     let sources = $state([]);
     let kind = $state("events");
+    const entityTypes = ["PlanTask","PlanTaskRevision","Execution","MaterialDefinition","MaterialLot","MaterialMovement","MaterialDefinitionVersion","ConsumptionNorm","ObjectType","RelationType","ParameterDefinition","ProductionObject","ObjectRelation","ObjectParameter","ObjectAlias"];
     let recordType = $state("");
     let targetId = $state("");
     let recordTypes = $derived([...new Set(sources.filter(item => !source || item.sourceSystem === source).flatMap(item => item.recordTypes.map(row => row.recordType)))].sort());
@@ -17,10 +18,11 @@
     let more = $state(false);
     let busy = $state(false);
     let error = $state("");
-    let columns = $derived(kind === "events" ? ["id","equipmentId","startAt","endAt","reasonCode","isPlanned","comment"] : kind === "equipment" ? ["id"] : ["sourceSystem","recordType","sourceRecordId","sourceRevision","targetId","sourceEventAt","receivedAt","payloadHash"]);
+    let columns = $derived(kind === "events" ? ["id","equipmentId","startAt","endAt","reasonCode","isPlanned","comment"] : kind === "equipment" ? ["id"] : kind !== "provenance" ? [...new Set(rows.flatMap(row => Object.keys(row)))] : ["sourceSystem","recordType","sourceRecordId","sourceRevision","targetId","sourceEventAt","receivedAt","payloadHash"]);
 
     async function load(start = 0, refresh = false) {
         busy = true;
+        rows = [];
         error = "";
         try {
             if (refresh) {
@@ -29,7 +31,7 @@
                 if (!coverage.some(item => item.equipmentId === equipment)) equipment = "";
                 if (!recordTypes.includes(recordType)) recordType = "";
             }
-            const path = kind === "events" ? "/equipment/events" : kind === "equipment" ? "/equipment" : "/explorer/provenance";
+            const path = kind === "events" ? "/equipment/events" : kind === "equipment" ? "/equipment" : kind === "provenance" ? "/explorer/provenance" : "/explorer/records/" + encodeURIComponent(kind);
             const data = await get(path,{sourceSystem:source,equipmentId:kind === "events" ? equipment : undefined,recordType:kind === "provenance" ? recordType : undefined,targetId:kind === "provenance" ? targetId.trim() : undefined,offset:start,limit:51});
             rows = data.slice(0,50);
             more = data.length > 50;
@@ -49,8 +51,8 @@
     <aside class="workspace-sidebar"><p class="sidebar-label">SOURCES</p><nav aria-label="Explorer sources">
         <button class:active={!source} disabled={busy} onclick={() => {source="";load(0,true);}}>All sources</button>
         {#each sources as item (item.sourceSystem)}<button class:active={source===item.sourceSystem} disabled={busy} onclick={() => {source=item.sourceSystem;load(0,true);}}><span class="min-w-0 break-all">{item.sourceSystem}</span></button>{/each}
-    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => {kind="events";load(0);}}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => {kind="equipment";load(0);}}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => {kind="provenance";load(0);}}>Source revisions</button></nav></aside>
-    <div class="workspace-content"><section class="panel"><h2>{kind === "events" ? "Downtime events" : kind === "equipment" ? "Equipment" : "Source revisions"}</h2><p>Stored records, not original CSV rows. Source filter uses recorded provenance.</p>
+    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => {kind="events";load(0);}}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => {kind="equipment";load(0);}}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => {kind="provenance";load(0);}}>Source revisions</button>{#each entityTypes as type}<button class:active={kind===type} disabled={busy} onclick={() => {kind=type;load(0);}}>{type}</button>{/each}</nav></aside>
+    <div class="workspace-content"><section class="panel"><h2>{kind === "events" ? "Downtime events" : kind === "equipment" ? "Equipment" : kind === "provenance" ? "Source revisions" : kind}</h2><p>Stored records, not original CSV rows. Source filter uses recorded provenance.</p>
         {#if kind === "events"}<div class="fields-grid"><label>Equipment<Select label="Explorer equipment" bind:value={equipment} options={[{value:"",label:"All equipment"},...coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))]} disabled={busy} onchange={() => load(0)}/></label></div>{/if}
         {#if kind === "provenance"}<form class="fields-grid" onsubmit={event => {event.preventDefault();load(0);}}><label>Record type<Select label="Provenance record type" bind:value={recordType} options={[{value:"",label:"All record types"},...recordTypes.map(value=>({value,label:value}))]} disabled={busy} onchange={() => load(0)}/></label><label>Canonical target ID<input bind:value={targetId} placeholder="Exact identifier"/></label><div class="self-end"><button class="primary" disabled={busy}>Search revisions</button></div></form>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}

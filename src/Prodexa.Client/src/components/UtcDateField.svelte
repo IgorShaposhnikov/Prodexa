@@ -18,7 +18,7 @@
 </script>
 <div class="min-w-0 grid gap-1"><label for={inputId}>{label}</label>
     <div class="flex min-w-0 gap-1">
-        <input id={inputId} placeholder="YYYY-MM-DDTHH:mm" bind:value required pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"/>
+        <input id={inputId} placeholder="YYYY-MM-DDTHH:mm" bind:value/>
         <button type="button" class="secondary shrink-0" aria-label={"Calendar for "+label} aria-expanded={open} aria-controls={calendarId} onclick={() => open = !open}>▦</button>
     </div>
     {#if open}

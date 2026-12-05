@@ -95,8 +95,11 @@ for (const method of ["paste", "file"]) {
         await calendar.getByRole("button",{name:"Close calendar"}).click();
         await page.getByLabel("Period start (UTC)",{exact:true}).fill("2020-01-01T00:00");
         await page.getByLabel("Period end (UTC)",{exact:true}).fill("2020-01-02T00:00");
+        const reportResponse = page.waitForResponse(response => response.url().includes("/api/equipment/"+machine+"/downtime?") && response.request().method()==="GET");
         await page.getByRole("button",{name:"Run report"}).click();
+        expect((await reportResponse).status()).toBe(200);
         await expect(page.getByRole("heading",{name:"Report result"})).toBeVisible();
+        expect(Number(await page.getByRole("meter",{name:"Total downtime"}).getAttribute("aria-valuenow"))).toBeCloseTo(121/60,6);
         const report = await page.request.get("/api/equipment/"+machine+"/downtime?periodStart=2020-01-01T00:00:00Z&periodEnd=2020-01-02T00:00:00Z");
         expect(report.ok()).toBeTruthy();
         expect(await report.json()).toMatchObject({eventCount:2});

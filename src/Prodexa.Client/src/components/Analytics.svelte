@@ -61,15 +61,22 @@
     let windowMinutes = $derived(result && report === 1 ? (Date.parse(result.periodEnd)-Date.parse(result.periodStart))/60000 : 0);
     let downtimeBars = $derived(result && report === 1 ? [["Total downtime",result.downtimeMinutes],["Planned",result.plannedDowntimeMinutes],["Unplanned",result.unplannedDowntimeMinutes]] : []);
 
+    function utc(value) {
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error("Enter a UTC date and time in YYYY-MM-DDTHH:mm format.");
+        const date = new Date(value + "Z");
+        if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,16) !== value) throw new Error("Enter a valid UTC date and time.");
+        return date.toISOString();
+    }
+
     async function run(event) {
         event.preventDefault();
         busy = true; error = ""; result = null;
         try {
             if (report === 1) {
                 if (!equipment || !start || !end || start >= end) throw new Error("The end must be later than the start.");
-                result = await get("/equipment/" + encodeURIComponent(equipment.trim()) + "/downtime", { periodStart: new Date(start + "Z").toISOString(), periodEnd: new Date(end + "Z").toISOString(), sourceSystem:source });
+                result = await get("/equipment/" + encodeURIComponent(equipment.trim()) + "/downtime", { periodStart: utc(start), periodEnd: utc(end), sourceSystem:source });
             } else {
-                result = await get(report === 0 ? "/production/overdue-tasks" : "/materials/consumption-variance", { asOf: new Date(asOf + "Z").toISOString() });
+                result = await get(report === 0 ? "/production/overdue-tasks" : "/materials/consumption-variance", { asOf: utc(asOf) });
             }
         } catch (reason) { error = reason.message; }
         finally { busy = false; }
@@ -77,7 +84,7 @@
 </script>
 <div class="page-heading"><div><p class="eyebrow">REPORTS</p><h1>Analytics</h1><p>Run the existing production, equipment and material calculations.</p></div></div>
 <div class="workspace-split"><aside class="workspace-sidebar"><p class="sidebar-label">REPORTS</p><nav aria-label="Reports">{#each reports as item, i}<button class:active={report === i} disabled={busy} onclick={() => { report = i; result = null; error = ""; }}>{item}</button>{/each}</nav></aside>
-<div class="workspace-content"><section class="panel"><h2>{reports[report]}</h2><form class="fields-grid" onsubmit={run}>{#if report === 1}<label>Source<Select label="Analytics source" bind:value={source} options={[{value:"",label:"All sources"},...sources.map(item=>({value:item.sourceSystem,label:item.sourceSystem}))]} onchange={refresh} disabled={busy || loading}/></label><label>Equipment ID<Select label="Equipment ID" bind:value={() => equipment,selectEquipment} options={coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))} disabled={busy || loading}/></label><div class="self-end"><button type="button" class="secondary" onclick={refresh} disabled={busy || loading}>Refresh available data</button></div><UtcDateField label="Period start (UTC)" bind:value={() => start,value => {start=value;result=null;}}/><UtcDateField label="Period end (UTC)" bind:value={() => end,value => {end=value;result=null;}}/>{:else}<UtcDateField label="As of (UTC)" bind:value={() => asOf,value => {asOf=value;result=null;}}/>{/if}<div class="self-end"><button class="primary" disabled={busy || loading || (report === 1 ? !equipment || !start || !end : !asOf)}>Run report</button></div></form>{#if report === 1}<div class="actions">{#each [[1,"First day"],[7,"First week"],[30,"First 30 days"],[0,"All observed dates"]] as [days,label]}<button class="secondary" onclick={() => preset(days)} disabled={busy || loading || !equipment}>{label}</button>{/each}</div>{#if !coverage.length && !loading}<p class="notice">No downtime events for this source. Import data or choose another source.</p>{/if}<p class="footnote">Observed event bounds are not a production calendar. Availability is calculated over the full reporting window. It is not OEE.</p>{/if}{#if error}<p class="error" role="alert">{error}</p>{/if}</section>
+<div class="workspace-content"><section class="panel"><h2>{reports[report]}</h2><form class="fields-grid" novalidate onsubmit={run}>{#if report === 1}<label>Source<Select label="Analytics source" bind:value={source} options={[{value:"",label:"All sources"},...sources.map(item=>({value:item.sourceSystem,label:item.sourceSystem}))]} onchange={refresh} disabled={busy || loading}/></label><label>Equipment ID<Select label="Equipment ID" bind:value={() => equipment,selectEquipment} options={coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))} disabled={busy || loading}/></label><div class="self-end"><button type="button" class="secondary" onclick={refresh} disabled={busy || loading}>Refresh available data</button></div><UtcDateField label="Period start (UTC)" bind:value={() => start,value => {start=value;result=null;}}/><UtcDateField label="Period end (UTC)" bind:value={() => end,value => {end=value;result=null;}}/>{:else}<UtcDateField label="As of (UTC)" bind:value={() => asOf,value => {asOf=value;result=null;}}/>{/if}<div class="self-end"><button type="submit" class="primary" disabled={busy || loading || (report === 1 ? !equipment || !start || !end : !asOf)}>Run report</button></div></form>{#if report === 1}<div class="actions">{#each [[1,"First day"],[7,"First week"],[30,"First 30 days"],[0,"All observed dates"]] as [days,label]}<button class="secondary" onclick={() => preset(days)} disabled={busy || loading || !equipment}>{label}</button>{/each}</div>{#if !coverage.length && !loading}<p class="notice">No downtime events for this source. Import data or choose another source.</p>{/if}<p class="footnote">Observed event bounds are not a production calendar. Availability is calculated over the full reporting window. It is not OEE.</p>{/if}{#if error}<p class="error" role="alert">{error}</p>{/if}</section>
 {#if result !== null}<section class="panel"><h2>Report result</h2>
     {#if report === 1}
         <p>{result.equipmentId} · {result.periodStart} — {result.periodEnd}</p>
