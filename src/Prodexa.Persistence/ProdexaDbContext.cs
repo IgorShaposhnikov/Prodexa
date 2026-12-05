@@ -81,6 +81,11 @@ public sealed class ProdexaDbContext : DbContext
     public DbSet<SourceRecord> SourceRecords { get; set; } = null!;
 
     /// <summary>
+    /// Dataset associations of accepted source revisions.
+    /// </summary>
+    public DbSet<DatasetMembership> DatasetMemberships { get; set; } = null!;
+
+    /// <summary>
     /// Reusable CSV mapping profiles saved by clients.
     /// </summary>
     public DbSet<CsvMappingProfile> CsvMappingProfiles { get; set; } = null!;

@@ -34,6 +34,11 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
 
         ValidateIdentifier(batch.SourceSystem, "sourceSystem");
 
+        if (batch.DatasetId is not null)
+        {
+            ValidateIdentifier(batch.DatasetId, "datasetId");
+        }
+
         if (batch.Records is null || batch.Records.Count is < 1 or > 500)
         {
             throw new ImportValidationException("An import batch must contain between 1 and 500 records.");
@@ -59,6 +64,18 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
 
         var revisions = existingRecords.ToDictionary(
             record => (record.RecordType, record.SourceRecordId, record.SourceRevision));
+
+        var memberships = new HashSet<(string RecordType, string SourceRecordId, string SourceRevision)>();
+
+        if (batch.DatasetId is not null)
+        {
+            var existingMemberships = await context.DatasetMemberships.AsNoTracking()
+                .Where(item => item.SourceSystem == batch.SourceSystem && item.DatasetId == batch.DatasetId
+                    && sourceIds.Contains(item.SourceRecordId))
+                .ToListAsync(cancellationToken);
+
+            memberships.UnionWith(existingMemberships.Select(item => (item.RecordType, item.SourceRecordId, item.SourceRevision)));
+        }
 
         var references = new ObjectReferenceResolver(context);
 
@@ -98,6 +115,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
                         $"Source record '{record.SourceRecordId}' changed without a new revision.");
                 }
 
+                AddMembership(batch, previous, memberships);
                 skipped++;
                 continue;
             }
@@ -119,6 +137,7 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
 
             context.SourceRecords.Add(source);
             revisions.Add(key, source);
+            AddMembership(batch, source, memberships);
             imported++;
         }
 
@@ -161,6 +180,26 @@ public sealed class ManufacturingImportService(ProdexaDbContext context)
             ImportedCount = imported,
             SkippedCount = skipped
         };
+    }
+
+    /// <summary>
+    /// Records membership for both new and identical replayed revisions within the import transaction.
+    /// </summary>
+    private void AddMembership(ImportBatchRequest batch, SourceRecord source, HashSet<(string RecordType, string SourceRecordId, string SourceRevision)> memberships)
+    {
+        if (batch.DatasetId is null || !memberships.Add((source.RecordType, source.SourceRecordId, source.SourceRevision)))
+        {
+            return;
+        }
+
+        context.DatasetMemberships.Add(new DatasetMembership
+        {
+            SourceSystem = source.SourceSystem,
+            DatasetId = batch.DatasetId,
+            RecordType = source.RecordType,
+            SourceRecordId = source.SourceRecordId,
+            SourceRevision = source.SourceRevision
+        });
     }
 
     private string AddRecord(string recordType, JsonElement data)

@@ -9,7 +9,7 @@ for (const method of ["paste", "file"]) {
         const csv = "interval_start,equipment_ID,alarm,type,start,end,elapsed,pi,po,speed\n" +
             "2020-01-01T00:00:00Z,"+machine+",A,scheduled_downtime,1577836800,1577836860.5,60500,0,0,0\n" +
             "2020-01-01T00:02:00Z,"+machine+",A,idle,1577836920,1577836980,60000,0,0,0\n" +
-            "2020-01-01T00:03:00Z,"+machine+",B,downtime,1577836980,1577837040.5,60500,0,0,0\n";
+            "2020-01-01T00:03:00Z,"+machine+",UNPLANNED_TEST_REASON,downtime,1577836980,1577837040.5,60500,0,0,0\n";
         await page.goto("/");
         await page.getByRole("button",{name:"Data import",exact:true}).click();
         await expect(page.getByText("API connected")).toBeVisible();
@@ -70,6 +70,9 @@ for (const method of ["paste", "file"]) {
         await expect(results.getByRole("row",{name:"PIADE machine downtime 3 1 0 2 Completed"})).toBeVisible();
         await page.getByRole("button",{name:"Import history",exact:true}).click();
         await expect(page.getByRole("row").filter({hasText:dataset})).toHaveCount(4);
+        const datasets = await page.request.get("/api/explorer/datasets?sourceSystem="+source);
+        expect(datasets.status()).toBe(200);
+        expect(await datasets.json()).toEqual([{sourceSystem:source,datasetId:dataset,recordCount:3}]);
         const coverage = await page.request.get("/api/equipment/coverage?sourceSystem="+source);
         expect(coverage.status()).toBe(200);
         expect(await coverage.json()).toEqual([{
@@ -106,19 +109,19 @@ for (const method of ["paste", "file"]) {
         await page.getByRole("button",{name:"Data explorer",exact:true}).click();
         await page.getByRole("navigation",{name:"Explorer sources"}).getByRole("button",{name:source,exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
-        await page.getByLabel("Search records",{exact:true}).fill("B");
+        await page.getByLabel("Search records",{exact:true}).fill("UNPLANNED_TEST_REASON");
         await page.getByRole("button",{name:"Search",exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(1);
-        await expect(page.getByRole("cell",{name:"B",exact:true})).toBeVisible();
+        await expect(page.getByRole("cell",{name:"UNPLANNED_TEST_REASON",exact:true})).toBeVisible();
         await page.getByRole("button",{name:"Clear",exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
         await page.getByRole("button",{name:"Open Record sort direction"}).click();
         await page.getByRole("option",{name:"Descending",exact:true}).click();
         const eventTable = page.locator(".workspace-section:not([hidden]) table");
         await expect(eventTable.getByRole("row").nth(1)).toContainText("2020-01-01T00:03:00");
-        const filteredEvents = await page.request.get("/api/equipment/events?sourceSystem="+source+"&search=B&descending=true&limit=1");
+        const filteredEvents = await page.request.get("/api/equipment/events?sourceSystem="+source+"&search=UNPLANNED_TEST_REASON&descending=true&limit=1");
         expect(filteredEvents.status()).toBe(200);
-        expect(await filteredEvents.json()).toEqual([expect.objectContaining({equipmentId:machine,reasonCode:"B"})]);
+        expect(await filteredEvents.json()).toEqual([expect.objectContaining({equipmentId:machine,reasonCode:"UNPLANNED_TEST_REASON"})]);
         await page.getByRole("navigation",{name:"Explorer record types"}).getByRole("button",{name:"Equipment",exact:true}).click();
         const equipmentRows = await page.request.get("/api/equipment?sourceSystem="+source);
         expect(equipmentRows.status()).toBe(200);

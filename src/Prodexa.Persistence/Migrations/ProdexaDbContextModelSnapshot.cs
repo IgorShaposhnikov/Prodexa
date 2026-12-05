@@ -134,6 +134,36 @@ namespace Prodexa.Persistence.Migrations
                     b.ToTable("csv_import_runs", (string)null);
                 });
 
+            modelBuilder.Entity("Prodexa.Core.Importing.DatasetMembership", b =>
+                {
+                    b.Property<string>("SourceSystem")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DatasetId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("RecordType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SourceRecordId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SourceRevision")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("SourceSystem", "DatasetId", "RecordType", "SourceRecordId", "SourceRevision");
+
+                    b.HasIndex("SourceSystem", "RecordType", "SourceRecordId", "SourceRevision")
+                        .HasDatabaseName("IX_dataset_memberships_source_revision");
+
+                    b.ToTable("dataset_memberships", (string)null);
+                });
+
             modelBuilder.Entity("Prodexa.Core.Importing.SourceRecord", b =>
                 {
                     b.Property<string>("SourceSystem")
@@ -989,6 +1019,16 @@ namespace Prodexa.Persistence.Migrations
                         .HasForeignKey("ObjectId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Prodexa.Core.Importing.DatasetMembership", b =>
+                {
+                    b.HasOne("Prodexa.Core.Importing.SourceRecord", null)
+                        .WithMany()
+                        .HasForeignKey("SourceSystem", "RecordType", "SourceRecordId", "SourceRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_dataset_memberships_source_records_revision");
                 });
 
 #pragma warning restore 612, 618

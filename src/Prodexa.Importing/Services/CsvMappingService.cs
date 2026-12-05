@@ -171,6 +171,7 @@ public sealed class CsvMappingService(
                 var result = await importer.ImportAsync(new ImportBatchRequest
                 {
                     SourceSystem = definition.SourceSystem,
+                    DatasetId = datasetId,
                     Records = records
                 }, cancellationToken);
 
@@ -185,6 +186,7 @@ public sealed class CsvMappingService(
             var result = await importer.ImportAsync(new ImportBatchRequest
             {
                 SourceSystem = definition.SourceSystem,
+                DatasetId = datasetId,
                 Records = records
             }, cancellationToken);
 

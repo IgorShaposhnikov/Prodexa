@@ -11,6 +11,11 @@ public sealed class ImportBatchRequest
     public required string SourceSystem { get; init; }
 
     /// <summary>
+    /// Optional dataset in the source namespace. Omitted for imports without dataset membership.
+    /// </summary>
+    public string? DatasetId { get; init; }
+
+    /// <summary>
     /// Source records ordered so their dependencies are easy to follow.
     /// </summary>
     public required List<ImportRecordRequest> Records { get; init; }

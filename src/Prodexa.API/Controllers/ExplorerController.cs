@@ -14,6 +14,27 @@ namespace Prodexa.API.Controllers;
 public sealed class ExplorerController(ProdexaDbContext context) : ControllerBase
 {
     /// <summary>
+    /// Lists datasets with recorded membership, not historical import attempts.
+    /// </summary>
+    [HttpGet("datasets")]
+    public async Task<IActionResult> GetDatasets([FromQuery] string? sourceSystem, CancellationToken cancellationToken)
+    {
+        var memberships = context.DatasetMemberships.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(sourceSystem))
+        {
+            memberships = memberships.Where(item => item.SourceSystem == sourceSystem);
+        }
+
+        var datasets = await memberships.GroupBy(item => new { item.SourceSystem, item.DatasetId })
+            .OrderBy(group => group.Key.SourceSystem).ThenBy(group => group.Key.DatasetId)
+            .Select(group => new { group.Key.SourceSystem, group.Key.DatasetId, RecordCount = group.Count() })
+            .ToListAsync(cancellationToken);
+
+        return Ok(datasets);
+    }
+
+    /// <summary>
     /// Lists a page of canonical records from an explicitly supported entity set.
     /// </summary>
     [HttpGet("records/{recordType}")]
