@@ -73,6 +73,20 @@ for (const method of ["paste", "file"]) {
         const datasets = await page.request.get("/api/explorer/datasets?sourceSystem="+source);
         expect(datasets.status()).toBe(200);
         expect(await datasets.json()).toEqual([{sourceSystem:source,datasetId:dataset,recordCount:3}]);
+        const secondDataset = dataset+"-equipment-only";
+        const replay = await page.request.post("/api/import/records",{data:{sourceSystem:source,datasetId:secondDataset,records:[{recordType:"Equipment",sourceRecordId:machine,sourceRevision:"1",data:{id:machine}}]}});
+        expect(replay.status()).toBe(200);
+        expect(await replay.json()).toMatchObject({importedCount:0,skippedCount:1});
+        const scoped = "&sourceSystem="+source+"&datasetId="+secondDataset;
+        const onlyEquipment = await page.request.get("/api/equipment?limit=50"+scoped);
+        expect(onlyEquipment.status()).toBe(200);
+        expect(await onlyEquipment.json()).toEqual([{id:machine}]);
+        const onlyEvents = await page.request.get("/api/equipment/events?limit=50"+scoped);
+        expect(onlyEvents.status()).toBe(200);
+        expect(await onlyEvents.json()).toEqual([]);
+        const onlyCoverage = await page.request.get("/api/equipment/coverage?"+scoped.slice(1));
+        expect(onlyCoverage.status()).toBe(200);
+        expect(await onlyCoverage.json()).toEqual([]);
         const coverage = await page.request.get("/api/equipment/coverage?sourceSystem="+source);
         expect(coverage.status()).toBe(200);
         expect(await coverage.json()).toEqual([{
@@ -88,6 +102,13 @@ for (const method of ["paste", "file"]) {
         await expect(page.getByRole("button",{name:"Open Analytics source"})).toBeEnabled();
         await page.getByRole("button",{name:"Open Analytics source"}).click();
         await page.getByRole("option",{name:source,exact:true}).click();
+        await expect(page.getByRole("combobox",{name:"Equipment ID"})).toHaveValue(machine);
+        await page.getByRole("button",{name:"Open Analytics dataset"}).click();
+        await page.getByRole("option",{name:secondDataset+" · 1 revisions",exact:true}).click();
+        await expect(page.getByRole("button",{name:"Run report"})).toBeDisabled();
+        await expect(page.getByText("No downtime events for this source or dataset.")).toBeVisible();
+        await page.getByRole("button",{name:"Open Analytics dataset"}).click();
+        await page.getByRole("option",{name:dataset+" · 3 revisions",exact:true}).click();
         await expect(page.getByRole("combobox",{name:"Equipment ID"})).toHaveValue(machine);
         await expect(page.getByLabel("Period start (UTC)",{exact:true})).toHaveValue("2020-01-01T00:00");
         await expect(page.getByLabel("Period end (UTC)",{exact:true})).toHaveValue("2020-01-01T00:05");
@@ -108,6 +129,12 @@ for (const method of ["paste", "file"]) {
         expect(await report.json()).toMatchObject({eventCount:2});
         await page.getByRole("button",{name:"Data explorer",exact:true}).click();
         await page.getByRole("navigation",{name:"Explorer sources"}).getByRole("button",{name:source,exact:true}).click();
+        await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
+        await page.getByRole("button",{name:"Open Explorer dataset"}).click();
+        await page.getByRole("option",{name:secondDataset+" · 1 revisions",exact:true}).click();
+        await expect(page.getByText("No matching records.",{exact:true})).toBeVisible();
+        await page.getByRole("button",{name:"Open Explorer dataset"}).click();
+        await page.getByRole("option",{name:dataset+" · 3 revisions",exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
         await page.getByLabel("Search records",{exact:true}).fill("UNPLANNED_TEST_REASON");
         await page.getByRole("button",{name:"Search",exact:true}).click();

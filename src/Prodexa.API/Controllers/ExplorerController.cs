@@ -38,14 +38,19 @@ public sealed class ExplorerController(ProdexaDbContext context) : ControllerBas
     /// Lists a page of canonical records from an explicitly supported entity set.
     /// </summary>
     [HttpGet("records/{recordType}")]
-    public async Task<IActionResult> GetRecords(string recordType, [FromQuery] string? sourceSystem, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] bool descending = false)
+    public async Task<IActionResult> GetRecords(string recordType, [FromQuery] string? sourceSystem, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] bool descending = false, [FromQuery] string? datasetId = null)
     {
+        if (!string.IsNullOrWhiteSpace(datasetId) && string.IsNullOrWhiteSpace(sourceSystem))
+        {
+            return BadRequest("Select a source when filtering by dataset.");
+        }
+
         if (offset < 0 || limit is < 1 or > 500)
         {
             return BadRequest("Specify offset >= 0 and limit between 1 and 500.");
         }
 
-        var targets = context.SourceRecords.Where(item => item.RecordType == recordType && item.SourceSystem == sourceSystem)
+        var targets = context.InScope(sourceSystem, datasetId).Where(item => item.RecordType == recordType)
             .Select(item => item.TargetId);
 
         switch (recordType)
@@ -80,6 +85,24 @@ public sealed class ExplorerController(ProdexaDbContext context) : ControllerBas
                 return Ok(await PageAsync(context.ObjectParameters, item => item.Id, sourceSystem, targets, offset, limit, cancellationToken, search, descending));
             case "ObjectAlias":
                 return Ok(await PageAsync(context.ObjectAliases, item => item.Id, sourceSystem, targets, offset, limit, cancellationToken, search, descending));
+            case "PlanTaskNorm":
+                var norms = context.PlanTaskNorms.AsNoTracking();
+
+                if (!string.IsNullOrWhiteSpace(sourceSystem))
+                {
+                    norms = norms.Where(item => targets.Contains(item.TaskRevisionId + "/" + item.MaterialId));
+                }
+
+                if (!string.IsNullOrWhiteSpace(search))
+                {
+                    norms = norms.Where(item => (item.TaskRevisionId + "/" + item.MaterialId).Contains(search));
+                }
+
+                var ordered = descending
+                    ? norms.OrderByDescending(item => item.TaskRevisionId).ThenByDescending(item => item.MaterialId)
+                    : norms.OrderBy(item => item.TaskRevisionId).ThenBy(item => item.MaterialId);
+
+                return Ok(await ordered.Skip(offset).Take(limit).ToListAsync(cancellationToken));
             default:
                 return NotFound("Unsupported record type.");
         }
@@ -125,19 +148,19 @@ public sealed class ExplorerController(ProdexaDbContext context) : ControllerBas
     /// Lists provenance records with optional exact source, type and canonical target filters.
     /// </summary>
     [HttpGet("provenance")]
-    public async Task<ActionResult<List<SourceRecord>>> GetProvenance([FromQuery] string? sourceSystem, [FromQuery] string? recordType, [FromQuery] string? targetId, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] bool descending = false)
+    public async Task<ActionResult<List<SourceRecord>>> GetProvenance([FromQuery] string? sourceSystem, [FromQuery] string? recordType, [FromQuery] string? targetId, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] bool descending = false, [FromQuery] string? datasetId = null)
     {
+        if (!string.IsNullOrWhiteSpace(datasetId) && string.IsNullOrWhiteSpace(sourceSystem))
+        {
+            return BadRequest("Select a source when filtering by dataset.");
+        }
+
         if (offset < 0 || limit is < 1 or > 500)
         {
             return BadRequest("Specify offset >= 0 and limit between 1 and 500.");
         }
 
-        var records = context.SourceRecords.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(sourceSystem))
-        {
-            records = records.Where(item => item.SourceSystem == sourceSystem);
-        }
+        var records = context.InScope(sourceSystem, datasetId);
 
         if (!string.IsNullOrWhiteSpace(recordType))
         {
