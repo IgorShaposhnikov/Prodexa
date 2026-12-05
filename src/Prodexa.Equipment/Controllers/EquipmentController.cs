@@ -26,28 +26,28 @@ public sealed class EquipmentController(EquipmentAnalysisService analysis) : Con
     /// Lists canonical equipment positions with optional source filtering.
     /// </summary>
     [HttpGet]
-    public async Task<ActionResult<List<EquipmentPosition>>> GetEquipment([FromQuery] string? sourceSystem, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50)
+    public async Task<ActionResult<List<EquipmentPosition>>> GetEquipment([FromQuery] string? sourceSystem, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] bool descending = false)
     {
         if (offset < 0 || limit is < 1 or > 500)
         {
             return BadRequest("Specify offset >= 0 and limit between 1 and 500.");
         }
 
-        return Ok(await analysis.GetEquipmentAsync(sourceSystem, offset, limit, cancellationToken));
+        return Ok(await analysis.GetEquipmentAsync(sourceSystem, offset, limit, cancellationToken, search, descending));
     }
 
     /// <summary>
     /// Exposes a paginated read-only view of stored downtime events.
     /// </summary>
     [HttpGet("events")]
-    public async Task<ActionResult<List<Downtime>>> GetEvents([FromQuery] string? sourceSystem, [FromQuery] string? equipmentId, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50)
+    public async Task<ActionResult<List<Downtime>>> GetEvents([FromQuery] string? sourceSystem, [FromQuery] string? equipmentId, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] bool descending = false)
     {
         if (offset < 0 || limit is < 1 or > 500)
         {
             return BadRequest("Specify offset >= 0 and limit between 1 and 500.");
         }
 
-        return Ok(await analysis.GetEventsAsync(sourceSystem, equipmentId, offset, limit, cancellationToken));
+        return Ok(await analysis.GetEventsAsync(sourceSystem, equipmentId, offset, limit, cancellationToken, search, descending));
     }
 
     /// <summary>

@@ -11,6 +11,11 @@
     const entityTypes = ["PlanTask","PlanTaskRevision","Execution","MaterialDefinition","MaterialLot","MaterialMovement","MaterialDefinitionVersion","ConsumptionNorm","ObjectType","RelationType","ParameterDefinition","ProductionObject","ObjectRelation","ObjectParameter","ObjectAlias"];
     let recordType = $state("");
     let targetId = $state("");
+    let searchText = $state("");
+    let search = $state("");
+    let descending = $state(false);
+    let sortLabel = $derived(kind === "events" ? "Event start" : kind === "provenance" ? "Received at" : "Identifier");
+    let searchPlaceholder = $derived(kind === "events" ? "ID, equipment or reason code" : kind === "provenance" ? "Source or target record ID" : "Canonical ID");
     let recordTypes = $derived([...new Set(sources.filter(item => !source || item.sourceSystem === source).flatMap(item => item.recordTypes.map(row => row.recordType)))].sort());
     let source = $state("");
     let equipment = $state("");
@@ -28,6 +33,28 @@
     let visibleTypes = $derived(entityTypes.filter(type => type.toLowerCase().includes(typeFilter.toLowerCase())));
     let columns = $derived(kind === "events" ? ["id","equipmentId","startAt","endAt","reasonCode","isPlanned","comment"] : kind === "equipment" ? ["id"] : kind !== "provenance" ? [...new Set(rows.flatMap(row => Object.keys(row)))] : ["sourceSystem","recordType","sourceRecordId","sourceRevision","targetId","sourceEventAt","receivedAt","payloadHash"]);
 
+    function applySearch(event) {
+        event.preventDefault();
+        search = searchText.trim();
+        load(0);
+    }
+
+    function clearSearch() {
+        searchText = "";
+        search = "";
+        load(0);
+    }
+
+    function selectKind(value) {
+        kind = value;
+        searchText = "";
+        search = "";
+        descending = false;
+        targetId = "";
+        recordType = "";
+        load(0);
+    }
+
     function inspect(row) {
         selected = row;
         detailOpen = true;
@@ -37,6 +64,9 @@
         if (!selected?.id || kind === "provenance") return;
         recordType = kind === "events" ? "Downtime" : kind === "equipment" ? "Equipment" : kind;
         targetId = selected.id;
+        search = "";
+        searchText = "";
+        descending = false;
         detailOpen = false;
         kind = "provenance";
         load(0);
@@ -64,7 +94,7 @@
                 if (!recordTypes.includes(recordType)) recordType = "";
             }
             const path = kind === "events" ? "/equipment/events" : kind === "equipment" ? "/equipment" : kind === "provenance" ? "/explorer/provenance" : "/explorer/records/" + encodeURIComponent(kind);
-            const data = await get(path,{sourceSystem:source,equipmentId:kind === "events" ? equipment : undefined,recordType:kind === "provenance" ? recordType : undefined,targetId:kind === "provenance" ? targetId.trim() : undefined,offset:start,limit:51});
+            const data = await get(path,{sourceSystem:source,equipmentId:kind === "events" ? equipment : undefined,recordType:kind === "provenance" ? recordType : undefined,targetId:kind === "provenance" ? targetId.trim() : undefined,search,descending,offset:start,limit:51});
             rows = data.slice(0,50);
             more = data.length > 50;
             offset = start;
@@ -83,10 +113,12 @@
     <aside class="workspace-sidebar"><p class="sidebar-label">SOURCES</p><label class="mb-2">Filter sources<input type="search" bind:value={sourceFilter} placeholder="Search sources…"/></label><nav aria-label="Explorer sources">
         <button class:active={!source} disabled={busy} onclick={() => {source="";load(0,true);}}>All sources</button>
         {#each visibleSources as item (item.sourceSystem)}<button class:active={source===item.sourceSystem} disabled={busy} onclick={() => {source=item.sourceSystem;load(0,true);}}><span class="min-w-0 break-all">{item.sourceSystem}</span></button>{/each}
-    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><label class="mb-2">Filter types<input type="search" bind:value={typeFilter} placeholder="Search types…"/></label><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => {kind="events";load(0);}}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => {kind="equipment";load(0);}}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => {kind="provenance";load(0);}}>Source revisions</button>{#each visibleTypes as type}<button class:active={kind===type} disabled={busy} onclick={() => {kind=type;load(0);}}>{type}</button>{/each}</nav></aside>
+    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><label class="mb-2">Filter types<input type="search" bind:value={typeFilter} placeholder="Search types…"/></label><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => selectKind("events")}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => selectKind("equipment")}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => selectKind("provenance")}>Source revisions</button>{#each visibleTypes as type}<button class:active={kind===type} disabled={busy} onclick={() => selectKind(type)}>{type}</button>{/each}</nav></aside>
     <div class="workspace-content"><section class="panel"><h2>{kind === "events" ? "Downtime events" : kind === "equipment" ? "Equipment" : kind === "provenance" ? "Source revisions" : kind}</h2><p>Stored records, not original CSV rows. Source filter uses recorded provenance.</p>
         {#if kind === "events"}<div class="fields-grid"><label>Equipment<Select label="Explorer equipment" bind:value={equipment} options={[{value:"",label:"All equipment"},...coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))]} disabled={busy} onchange={() => load(0)}/></label></div>{/if}
         {#if kind === "provenance"}<form class="fields-grid" onsubmit={event => {event.preventDefault();load(0);}}><label>Record type<Select label="Provenance record type" bind:value={recordType} options={[{value:"",label:"All record types"},...recordTypes.map(value=>({value,label:value}))]} disabled={busy} onchange={() => load(0)}/></label><label>Canonical target ID<input bind:value={targetId} placeholder="Exact identifier"/></label><div class="self-end"><button class="primary" disabled={busy}>Search revisions</button></div></form>{/if}
+        <form class="fields-grid" onsubmit={applySearch}><label>Search records<input type="search" bind:value={searchText} placeholder={searchPlaceholder} disabled={busy}/></label><label>Sort by {sortLabel}<Select label="Record sort direction" bind:value={descending} options={[{value:false,label:"Ascending"},{value:true,label:"Descending"}]} disabled={busy} onchange={() => load(0)}/></label><div class="flex flex-wrap gap-2 self-end"><button class="primary" disabled={busy}>Search</button><button type="button" class="secondary" disabled={busy || (!searchText && !search)} onclick={clearSearch}>Clear</button></div></form>
+        {#if search}<p class="muted mb-2">Matching records: {search}</p>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if rows.length}<DataTable {columns} {rows} oninspect={inspect}/>{:else}<p>{busy?"Loading…":"No matching records."}</p>{/if}
         <div class="actions"><button class="secondary" disabled={busy || !rows.length} onclick={exportPage}>Export current page (CSV)</button><button class="secondary" disabled={busy || !offset} onclick={() => load(Math.max(0,offset-50))}>Previous</button><span class="self-center text-muted">{rows.length ? offset+1 : 0}–{offset+rows.length}</span><button class="secondary" disabled={busy || !more} onclick={() => load(offset+50)}>Next</button></div>

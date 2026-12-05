@@ -41,7 +41,7 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
     /// <summary>
     /// Lists equipment positions, optionally restricted to their recorded source provenance.
     /// </summary>
-    public async Task<List<EquipmentPosition>> GetEquipmentAsync(string? sourceSystem, int offset, int limit, CancellationToken cancellationToken)
+    public async Task<List<EquipmentPosition>> GetEquipmentAsync(string? sourceSystem, int offset, int limit, CancellationToken cancellationToken, string? search = null, bool descending = false)
     {
         var equipment = context.Equipment.AsNoTracking();
 
@@ -51,13 +51,19 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
                 record.SourceSystem == sourceSystem && record.RecordType == nameof(Prodexa.Core.Resources.Equipment) && record.TargetId == item.Id));
         }
 
-        return await equipment.OrderBy(item => item.Id).Skip(offset).Take(limit).ToListAsync(cancellationToken);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            equipment = equipment.Where(item => item.Id.Contains(search));
+        }
+
+        var ordered = descending ? equipment.OrderByDescending(item => item.Id) : equipment.OrderBy(item => item.Id);
+        return await ordered.Skip(offset).Take(limit).ToListAsync(cancellationToken);
     }
 
     /// <summary>
     /// Lists canonical downtime records in a bounded, deterministic page.
     /// </summary>
-    public async Task<List<Downtime>> GetEventsAsync(string? sourceSystem, string? equipmentId, int offset, int limit, CancellationToken cancellationToken)
+    public async Task<List<Downtime>> GetEventsAsync(string? sourceSystem, string? equipmentId, int offset, int limit, CancellationToken cancellationToken, string? search = null, bool descending = false)
     {
         var events = Events(sourceSystem);
 
@@ -66,8 +72,13 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
             events = events.Where(item => item.EquipmentId == equipmentId);
         }
 
-        return await events.OrderBy(item => item.StartAt).ThenBy(item => item.Id)
-            .Skip(offset).Take(limit).ToListAsync(cancellationToken);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            events = events.Where(item => item.Id.Contains(search) || item.EquipmentId.Contains(search) || item.ReasonCode.Contains(search));
+        }
+
+        var ordered = descending ? events.OrderByDescending(item => item.StartAt) : events.OrderBy(item => item.StartAt);
+        return await ordered.ThenBy(item => item.Id).Skip(offset).Take(limit).ToListAsync(cancellationToken);
     }
 
     /// <summary>
