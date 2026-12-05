@@ -3,6 +3,8 @@
     import { get } from "../lib/api.js";
     import Select from "./Select.svelte";
     import DataTable from "./DataTable.svelte";
+    import { csvPage } from "../lib/explorer-export.mjs";
+    import { Dialog } from "bits-ui";
     let { active = true, initialSource = "" } = $props();
     let sources = $state([]);
     let kind = $state("events");
@@ -18,7 +20,37 @@
     let more = $state(false);
     let busy = $state(false);
     let error = $state("");
+    let selected = $state(null);
+    let detailOpen = $state(false);
+    let sourceFilter = $state("");
+    let typeFilter = $state("");
+    let visibleSources = $derived(sources.filter(item => item.sourceSystem.toLowerCase().includes(sourceFilter.toLowerCase())));
+    let visibleTypes = $derived(entityTypes.filter(type => type.toLowerCase().includes(typeFilter.toLowerCase())));
     let columns = $derived(kind === "events" ? ["id","equipmentId","startAt","endAt","reasonCode","isPlanned","comment"] : kind === "equipment" ? ["id"] : kind !== "provenance" ? [...new Set(rows.flatMap(row => Object.keys(row)))] : ["sourceSystem","recordType","sourceRecordId","sourceRevision","targetId","sourceEventAt","receivedAt","payloadHash"]);
+
+    function inspect(row) {
+        selected = row;
+        detailOpen = true;
+    }
+
+    function provenance() {
+        if (!selected?.id || kind === "provenance") return;
+        recordType = kind === "events" ? "Downtime" : kind === "equipment" ? "Equipment" : kind;
+        targetId = selected.id;
+        detailOpen = false;
+        kind = "provenance";
+        load(0);
+    }
+
+    function exportPage() {
+        const blob = new Blob([csvPage(columns, rows)],{type:"text/csv;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = (kind + "-" + (source || "all") + "-page-" + (Math.floor(offset/50)+1)).replace(/[^a-zA-Z0-9_.-]/g,"_") + ".csv";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url),1000);
+    }
 
     async function load(start = 0, refresh = false) {
         busy = true;
@@ -48,15 +80,30 @@
 </script>
 <div class="page-heading"><div><p class="eyebrow">STORAGE</p><h1>Data explorer</h1><p>Inspect canonical records persisted in PostgreSQL.</p></div><button class="secondary" disabled={busy} onclick={() => load(0,true)}>Refresh</button></div>
 <div class="workspace-split">
-    <aside class="workspace-sidebar"><p class="sidebar-label">SOURCES</p><nav aria-label="Explorer sources">
+    <aside class="workspace-sidebar"><p class="sidebar-label">SOURCES</p><label class="mb-2">Filter sources<input type="search" bind:value={sourceFilter} placeholder="Search sources…"/></label><nav aria-label="Explorer sources">
         <button class:active={!source} disabled={busy} onclick={() => {source="";load(0,true);}}>All sources</button>
-        {#each sources as item (item.sourceSystem)}<button class:active={source===item.sourceSystem} disabled={busy} onclick={() => {source=item.sourceSystem;load(0,true);}}><span class="min-w-0 break-all">{item.sourceSystem}</span></button>{/each}
-    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => {kind="events";load(0);}}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => {kind="equipment";load(0);}}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => {kind="provenance";load(0);}}>Source revisions</button>{#each entityTypes as type}<button class:active={kind===type} disabled={busy} onclick={() => {kind=type;load(0);}}>{type}</button>{/each}</nav></aside>
+        {#each visibleSources as item (item.sourceSystem)}<button class:active={source===item.sourceSystem} disabled={busy} onclick={() => {source=item.sourceSystem;load(0,true);}}><span class="min-w-0 break-all">{item.sourceSystem}</span></button>{/each}
+    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><label class="mb-2">Filter types<input type="search" bind:value={typeFilter} placeholder="Search types…"/></label><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => {kind="events";load(0);}}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => {kind="equipment";load(0);}}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => {kind="provenance";load(0);}}>Source revisions</button>{#each visibleTypes as type}<button class:active={kind===type} disabled={busy} onclick={() => {kind=type;load(0);}}>{type}</button>{/each}</nav></aside>
     <div class="workspace-content"><section class="panel"><h2>{kind === "events" ? "Downtime events" : kind === "equipment" ? "Equipment" : kind === "provenance" ? "Source revisions" : kind}</h2><p>Stored records, not original CSV rows. Source filter uses recorded provenance.</p>
         {#if kind === "events"}<div class="fields-grid"><label>Equipment<Select label="Explorer equipment" bind:value={equipment} options={[{value:"",label:"All equipment"},...coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))]} disabled={busy} onchange={() => load(0)}/></label></div>{/if}
         {#if kind === "provenance"}<form class="fields-grid" onsubmit={event => {event.preventDefault();load(0);}}><label>Record type<Select label="Provenance record type" bind:value={recordType} options={[{value:"",label:"All record types"},...recordTypes.map(value=>({value,label:value}))]} disabled={busy} onchange={() => load(0)}/></label><label>Canonical target ID<input bind:value={targetId} placeholder="Exact identifier"/></label><div class="self-end"><button class="primary" disabled={busy}>Search revisions</button></div></form>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
-        {#if rows.length}<DataTable {columns} {rows}/>{:else}<p>{busy?"Loading…":"No matching records."}</p>{/if}
-        <div class="actions"><button class="secondary" disabled={busy || !offset} onclick={() => load(Math.max(0,offset-50))}>Previous</button><span class="self-center text-muted">{rows.length ? offset+1 : 0}–{offset+rows.length}</span><button class="secondary" disabled={busy || !more} onclick={() => load(offset+50)}>Next</button></div>
+        {#if rows.length}<DataTable {columns} {rows} oninspect={inspect}/>{:else}<p>{busy?"Loading…":"No matching records."}</p>{/if}
+        <div class="actions"><button class="secondary" disabled={busy || !rows.length} onclick={exportPage}>Export current page (CSV)</button><button class="secondary" disabled={busy || !offset} onclick={() => load(Math.max(0,offset-50))}>Previous</button><span class="self-center text-muted">{rows.length ? offset+1 : 0}–{offset+rows.length}</span><button class="secondary" disabled={busy || !more} onclick={() => load(offset+50)}>Next</button></div>
     </section></div>
 </div>
+
+<Dialog.Root bind:open={detailOpen}>
+    <Dialog.Portal>
+        <Dialog.Overlay class="fixed inset-0 z-[70] bg-black/60"/>
+        <Dialog.Content class="fixed left-1/2 top-1/2 z-[71] max-h-[85dvh] w-[min(680px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-md border border-line bg-[var(--surface)] p-4 shadow-xl">
+            <div class="section-heading"><div><Dialog.Title class="text-lg font-semibold">Record details</Dialog.Title><Dialog.Description class="muted">Stored record fields and source provenance.</Dialog.Description></div><Dialog.Close class="icon-button" aria-label="Close record details">×</Dialog.Close></div>
+            {#if selected}
+                <dl class="source-properties">
+                    {#each Object.entries(selected) as [key,value]}<dt>{key}</dt><dd class="break-all whitespace-pre-wrap">{value == null ? "—" : typeof value === "object" ? JSON.stringify(value,null,2) : String(value)}</dd>{/each}
+                </dl>
+                {#if kind !== "provenance" && selected.id}<div class="actions"><button class="primary" onclick={provenance}>View source revisions</button></div>{/if}
+            {/if}
+        </Dialog.Content>
+    </Dialog.Portal>
+</Dialog.Root>

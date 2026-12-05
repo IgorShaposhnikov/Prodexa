@@ -48,7 +48,7 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
         if (!string.IsNullOrWhiteSpace(sourceSystem))
         {
             equipment = equipment.Where(item => context.SourceRecords.Any(record =>
-                record.SourceSystem == sourceSystem && record.RecordType == nameof(EquipmentPosition) && record.TargetId == item.Id));
+                record.SourceSystem == sourceSystem && record.RecordType == nameof(Prodexa.Core.Resources.Equipment) && record.TargetId == item.Id));
         }
 
         return await equipment.OrderBy(item => item.Id).Skip(offset).Take(limit).ToListAsync(cancellationToken);
