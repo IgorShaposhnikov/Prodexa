@@ -1,9 +1,10 @@
 <script>
-    import { Popover, Calendar } from "bits-ui";
+    import { Calendar } from "bits-ui";
     import { parseDate, today } from "@internationalized/date";
     let { label, value = $bindable("") } = $props();
     const inputId = $props.id();
     let open = $state(false);
+    let calendarId = inputId + "-calendar";
     function parseDay(text) {
         try { return parseDate(text.slice(0,10)); }
         catch { return undefined; }
@@ -18,10 +19,10 @@
 <div class="min-w-0 grid gap-1"><label for={inputId}>{label}</label>
     <div class="flex min-w-0 gap-1">
         <input id={inputId} placeholder="YYYY-MM-DDTHH:mm" bind:value required pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"/>
-        <Popover.Root bind:open>
-            <Popover.Trigger type="button" class="secondary shrink-0" aria-label={"Calendar for "+label}>▦</Popover.Trigger>
-            <Popover.Portal>
-                <Popover.Content class="z-50 max-w-[calc(100vw-24px)] rounded border border-line bg-[var(--surface)] p-3 shadow-lg" sideOffset={4}>
+        <button type="button" class="secondary shrink-0" aria-label={"Calendar for "+label} aria-expanded={open} aria-controls={calendarId} onclick={() => open = !open}>▦</button>
+    </div>
+    {#if open}
+        <div id={calendarId} role="region" aria-label={"Choose date for "+label} class="relative z-10 max-w-full rounded border border-line bg-[var(--surface)] p-3 shadow-lg" onkeydown={event => {if (event.key === "Escape") open = false;}}>
                     <Calendar.Root type="single" value={day} onValueChange={choose} placeholder={day ?? today("UTC")} weekdayFormat="short">
                         {#snippet children({months,weekdays})}
                             <Calendar.Header class="mb-2 flex items-center justify-between gap-2">
@@ -38,8 +39,7 @@
                         {/snippet}
                     </Calendar.Root>
                     <p class="mt-2 text-xs">UTC · 24-hour time is editable in the field.</p>
-                </Popover.Content>
-            </Popover.Portal>
-        </Popover.Root>
-    </div>
+                    <button type="button" class="secondary mt-2" onclick={() => open=false}>Close calendar</button>
+                </div>
+    {/if}
 </div>

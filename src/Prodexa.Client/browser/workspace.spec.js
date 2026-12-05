@@ -93,8 +93,8 @@ test("source package runs two PIADE profiles in order and records both execution
     await page.getByRole("button",{name:"Analytics",exact:true}).click();
     await page.getByRole("button",{name:"Open Equipment ID"}).click();
     await page.getByRole("option",{name:"s_1",exact:true}).click();
-    await page.getByLabel("Period start (UTC)").fill("2020-01-01T00:00");
-    await page.getByLabel("Period end (UTC)").fill("2020-01-02T00:00");
+    await page.getByLabel("Period start (UTC)",{exact:true}).fill("2020-01-01T00:00");
+    await page.getByLabel("Period end (UTC)",{exact:true}).fill("2020-01-02T00:00");
     await page.getByRole("button",{name:"Run report"}).click();
     await expect(page.getByRole("heading",{name:"Report result"})).toBeVisible();
 });

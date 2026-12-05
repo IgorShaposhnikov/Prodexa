@@ -6,6 +6,9 @@
     let { active = true, initialSource = "" } = $props();
     let sources = $state([]);
     let kind = $state("events");
+    let recordType = $state("");
+    let targetId = $state("");
+    let recordTypes = $derived([...new Set(sources.filter(item => !source || item.sourceSystem === source).flatMap(item => item.recordTypes.map(row => row.recordType)))].sort());
     let source = $state("");
     let equipment = $state("");
     let coverage = $state([]);
@@ -14,7 +17,7 @@
     let more = $state(false);
     let busy = $state(false);
     let error = $state("");
-    let columns = $derived(kind === "events" ? ["id","equipmentId","startAt","endAt","reasonCode","isPlanned","comment"] : ["id"]);
+    let columns = $derived(kind === "events" ? ["id","equipmentId","startAt","endAt","reasonCode","isPlanned","comment"] : kind === "equipment" ? ["id"] : ["sourceSystem","recordType","sourceRecordId","sourceRevision","targetId","sourceEventAt","receivedAt","payloadHash"]);
 
     async function load(start = 0, refresh = false) {
         busy = true;
@@ -24,8 +27,10 @@
                 sources = (await get("/storage-overview")).sources;
                 coverage = await get("/equipment/coverage",{sourceSystem:source});
                 if (!coverage.some(item => item.equipmentId === equipment)) equipment = "";
+                if (!recordTypes.includes(recordType)) recordType = "";
             }
-            const data = await get(kind === "events" ? "/equipment/events" : "/equipment",{sourceSystem:source,equipmentId:kind === "events" ? equipment : undefined,offset:start,limit:51});
+            const path = kind === "events" ? "/equipment/events" : kind === "equipment" ? "/equipment" : "/explorer/provenance";
+            const data = await get(path,{sourceSystem:source,equipmentId:kind === "events" ? equipment : undefined,recordType:kind === "provenance" ? recordType : undefined,targetId:kind === "provenance" ? targetId.trim() : undefined,offset:start,limit:51});
             rows = data.slice(0,50);
             more = data.length > 50;
             offset = start;
@@ -44,9 +49,10 @@
     <aside class="workspace-sidebar"><p class="sidebar-label">SOURCES</p><nav aria-label="Explorer sources">
         <button class:active={!source} disabled={busy} onclick={() => {source="";load(0,true);}}>All sources</button>
         {#each sources as item (item.sourceSystem)}<button class:active={source===item.sourceSystem} disabled={busy} onclick={() => {source=item.sourceSystem;load(0,true);}}><span class="min-w-0 break-all">{item.sourceSystem}</span></button>{/each}
-    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => {kind="events";load(0);}}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => {kind="equipment";load(0);}}>Equipment</button></nav></aside>
-    <div class="workspace-content"><section class="panel"><h2>{kind === "events" ? "Downtime events" : "Equipment"}</h2><p>Stored records, not original CSV rows. Source filter uses recorded provenance.</p>
+    </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => {kind="events";load(0);}}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => {kind="equipment";load(0);}}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => {kind="provenance";load(0);}}>Source revisions</button></nav></aside>
+    <div class="workspace-content"><section class="panel"><h2>{kind === "events" ? "Downtime events" : kind === "equipment" ? "Equipment" : "Source revisions"}</h2><p>Stored records, not original CSV rows. Source filter uses recorded provenance.</p>
         {#if kind === "events"}<div class="fields-grid"><label>Equipment<Select label="Explorer equipment" bind:value={equipment} options={[{value:"",label:"All equipment"},...coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))]} disabled={busy} onchange={() => load(0)}/></label></div>{/if}
+        {#if kind === "provenance"}<form class="fields-grid" onsubmit={event => {event.preventDefault();load(0);}}><label>Record type<Select label="Provenance record type" bind:value={recordType} options={[{value:"",label:"All record types"},...recordTypes.map(value=>({value,label:value}))]} disabled={busy} onchange={() => load(0)}/></label><label>Canonical target ID<input bind:value={targetId} placeholder="Exact identifier"/></label><div class="self-end"><button class="primary" disabled={busy}>Search revisions</button></div></form>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if rows.length}<DataTable {columns} {rows}/>{:else}<p>{busy?"Loading…":"No matching records."}</p>{/if}
         <div class="actions"><button class="secondary" disabled={busy || !offset} onclick={() => load(Math.max(0,offset-50))}>Previous</button><span class="self-center text-muted">{rows.length ? offset+1 : 0}–{offset+rows.length}</span><button class="secondary" disabled={busy || !more} onclick={() => load(offset+50)}>Next</button></div>
