@@ -51,6 +51,26 @@ public sealed class EquipmentController(EquipmentAnalysisService analysis) : Con
     }
 
     /// <summary>
+    /// Returns equal-duration UTC buckets of distinct downtime and availability.
+    /// </summary>
+    [HttpGet("{equipmentId}/trend")]
+    public async Task<ActionResult<List<EquipmentDowntimeReport>>> GetTrend(string equipmentId, [FromQuery] DateTimeOffset periodStart, [FromQuery] DateTimeOffset periodEnd, CancellationToken cancellationToken, [FromQuery] int buckets = 12, [FromQuery] string? sourceSystem = null)
+    {
+        if (buckets is < 1 or > 60 || (periodEnd - periodStart).Ticks < buckets)
+        {
+            return BadRequest("Specify a positive reporting window and 1 to 60 buckets.");
+        }
+
+        var reports = await analysis.GetTrendAsync(equipmentId, periodStart, periodEnd, buckets, sourceSystem, cancellationToken);
+        if (reports is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(reports);
+    }
+
+    /// <summary>
     /// Returns total downtime and availability for an equipment position and time window.
     /// </summary>
     [HttpGet("{equipmentId}/downtime")]

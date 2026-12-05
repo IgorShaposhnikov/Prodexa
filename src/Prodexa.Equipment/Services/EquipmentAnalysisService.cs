@@ -116,6 +116,45 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
                 && (downtime.EndAt == null || downtime.EndAt > periodStartUtc))
             .ToListAsync(cancellationToken);
 
+        return CalculateReport(downtimes, equipmentId, periodStart, periodEnd);
+    }
+
+    /// <summary>
+    /// Calculates bounded time buckets from one query using the same interval-union semantics as the main report.
+    /// </summary>
+    public async Task<List<EquipmentDowntimeReport>?> GetTrendAsync(string equipmentId, DateTimeOffset start, DateTimeOffset end, int buckets, string? sourceSystem, CancellationToken cancellationToken)
+    {
+        if (!await context.Equipment.AsNoTracking().AnyAsync(item => item.Id == equipmentId, cancellationToken))
+        {
+            return null;
+        }
+
+        start = start.ToUniversalTime();
+        end = end.ToUniversalTime();
+        var events = await Events(sourceSystem).Where(item => item.EquipmentId == equipmentId && item.StartAt < end && (item.EndAt == null || item.EndAt > start)).ToListAsync(cancellationToken);
+        var reports = new List<EquipmentDowntimeReport>(buckets);
+        var ticks = (end - start).Ticks;
+        var step = ticks / buckets;
+
+        for (var index = 0; index < buckets; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var from = start.AddTicks(step * index);
+            var to = index == buckets - 1 ? end : start.AddTicks(step * (index + 1));
+            var overlapping = events.Where(item => item.StartAt < to && (item.EndAt == null || item.EndAt > from)).ToList();
+            reports.Add(CalculateReport(overlapping, equipmentId, from, to));
+        }
+
+        return reports;
+    }
+
+    /// <summary>
+    /// Computes availability and distinct downtime for an already filtered reporting window.
+    /// </summary>
+    private EquipmentDowntimeReport CalculateReport(List<Downtime> downtimes, string equipmentId, DateTimeOffset periodStart, DateTimeOffset periodEnd)
+    {
+        var periodStartUtc = periodStart.ToUniversalTime();
+        var periodEndUtc = periodEnd.ToUniversalTime();
         var downtimeDuration = calculator.CalculateTotalDuration(downtimes, equipmentId, periodStartUtc, periodEndUtc);
         var plannedDuration = calculator.CalculateTotalDuration(
             downtimes.Where(downtime => downtime.IsPlanned),
