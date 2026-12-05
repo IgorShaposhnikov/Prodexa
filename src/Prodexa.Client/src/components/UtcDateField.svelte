@@ -2,27 +2,32 @@
     import { Popover, Calendar } from "bits-ui";
     import { parseDate, today } from "@internationalized/date";
     let { label, value = $bindable("") } = $props();
+    const inputId = $props.id();
     let open = $state(false);
-    let day = $derived(/^\d{4}-\d{2}-\d{2}T/.test(value) ? parseDate(value.slice(0,10)) : undefined);
+    function parseDay(text) {
+        try { return parseDate(text.slice(0,10)); }
+        catch { return undefined; }
+    }
+    let day = $derived(parseDay(value));
     function choose(date) {
         if (!date) return;
         value = date.toString()+"T"+(value.slice(11,16) || "00:00");
         open = false;
     }
 </script>
-<label>{label}
+<div class="min-w-0 grid gap-1"><label for={inputId}>{label}</div>
     <div class="flex min-w-0 gap-1">
-        <input aria-label={label} placeholder="YYYY-MM-DDTHH:mm" bind:value required pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"/>
+        <input id={inputId} placeholder="YYYY-MM-DDTHH:mm" bind:value required pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"/>
         <Popover.Root bind:open>
-            <Popover.Trigger class="secondary shrink-0" aria-label={"Calendar for "+label}>▦</Popover.Trigger>
+            <Popover.Trigger type="button" class="secondary shrink-0" aria-label={"Calendar for "+label}>▦</Popover.Trigger>
             <Popover.Portal>
                 <Popover.Content class="z-50 max-w-[calc(100vw-24px)] rounded border border-line bg-[var(--surface)] p-3 shadow-lg" sideOffset={4}>
                     <Calendar.Root type="single" value={day} onValueChange={choose} placeholder={day ?? today("UTC")} weekdayFormat="short">
                         {#snippet children({months,weekdays})}
                             <Calendar.Header class="mb-2 flex items-center justify-between gap-2">
-                                <Calendar.PrevButton class="secondary" aria-label="Previous month">‹</Calendar.PrevButton>
+                                <Calendar.PrevButton type="button" class="secondary" aria-label="Previous month">‹</Calendar.PrevButton>
                                 <Calendar.Heading class="font-semibold"/>
-                                <Calendar.NextButton class="secondary" aria-label="Next month">›</Calendar.NextButton>
+                                <Calendar.NextButton type="button" class="secondary" aria-label="Next month">›</Calendar.NextButton>
                             </Calendar.Header>
                             {#each months as month}
                                 <Calendar.Grid class="w-full">

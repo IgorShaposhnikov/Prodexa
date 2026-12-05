@@ -38,6 +38,22 @@ public sealed class EquipmentAnalysisService(ProdexaDbContext context, DowntimeC
     }
 
     /// <summary>
+    /// Lists equipment positions, optionally restricted to their recorded source provenance.
+    /// </summary>
+    public async Task<List<Equipment>> GetEquipmentAsync(string? sourceSystem, int offset, int limit, CancellationToken cancellationToken)
+    {
+        var equipment = context.Equipment.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(sourceSystem))
+        {
+            equipment = equipment.Where(item => context.SourceRecords.Any(record =>
+                record.SourceSystem == sourceSystem && record.RecordType == nameof(Equipment) && record.TargetId == item.Id));
+        }
+
+        return await equipment.OrderBy(item => item.Id).Skip(offset).Take(limit).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Lists canonical downtime records in a bounded, deterministic page.
     /// </summary>
     public async Task<List<Downtime>> GetEventsAsync(string? sourceSystem, string? equipmentId, int offset, int limit, CancellationToken cancellationToken)

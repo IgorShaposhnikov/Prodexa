@@ -24,8 +24,12 @@
     let theme = $state("dark");
     let connection = $state("Connecting");
     let revision = $state(0);
+    let analyticsSource = $state("");
+    let explorerSource = $state("");
 
-    function navigate(target) {
+    function navigate(target, source) {
+        if (target === "analytics" && typeof source === "string") analyticsSource = source;
+        if (target === "explorer" && typeof source === "string") explorerSource = source;
         if (!opened.includes(target)) opened = [...opened, target];
         page = target;
         if (target === "overview") revision++;
@@ -81,11 +85,11 @@
     <main>
         {#if opened.includes("overview")}<div hidden={page !== "overview"} class="workspace-section"><Overview {revision} onnavigate={navigate}/></div>{/if}
         {#if opened.includes("import")}<div hidden={page !== "import"} class="workspace-section"><Import onnavigate={navigate}/></div>{/if}
-        {#if opened.includes("explorer")}<div hidden={page !== "explorer"} class="workspace-section"><DataExplorer/></div>{/if}
+        {#if opened.includes("explorer")}<div hidden={page !== "explorer"} class="workspace-section"><DataExplorer active={page === "explorer"} initialSource={explorerSource}/></div>{/if}
         {#if opened.includes("objects")}<div hidden={page !== "objects"} class="workspace-section"><Objects/></div>{/if}
         {#if opened.includes("graph")}<div hidden={page !== "graph"} class="workspace-section"><Objects graphOnly={true}/></div>{/if}
         {#if opened.includes("model")}<div hidden={page !== "model"} class="workspace-section"><DataModel/></div>{/if}
-        {#if opened.includes("analytics")}<div hidden={page !== "analytics"} class="workspace-section"><Analytics/></div>{/if}
+        {#if opened.includes("analytics")}<div hidden={page !== "analytics"} class="workspace-section"><Analytics active={page === "analytics"} initialSource={analyticsSource}/></div>{/if}
     </main>
     <footer class="statusbar"><span class="connection"><span class="status-dot" class:online={connection === "Connected"} class:offline={connection === "API unavailable"}></span>{connection}</span><span>Manufacturing data platform</span><span class="ml-auto">{pages.find(item => item.id === page)?.label}</span></footer>
 </div>

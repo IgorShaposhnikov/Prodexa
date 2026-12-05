@@ -22,6 +22,20 @@ public sealed class EquipmentController(EquipmentAnalysisService analysis) : Con
     }
 
     /// <summary>
+    /// Lists canonical equipment positions with optional source filtering.
+    /// </summary>
+    [HttpGet]
+    public async Task<ActionResult<List<Equipment>>> GetEquipment([FromQuery] string? sourceSystem, CancellationToken cancellationToken, [FromQuery] int offset = 0, [FromQuery] int limit = 50)
+    {
+        if (offset < 0 || limit is < 1 or > 500)
+        {
+            return BadRequest("Specify offset >= 0 and limit between 1 and 500.");
+        }
+
+        return Ok(await analysis.GetEquipmentAsync(sourceSystem, offset, limit, cancellationToken));
+    }
+
+    /// <summary>
     /// Exposes a paginated read-only view of stored downtime events.
     /// </summary>
     [HttpGet("events")]

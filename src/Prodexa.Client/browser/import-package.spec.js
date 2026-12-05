@@ -101,5 +101,7 @@ for (const method of ["paste", "file"]) {
         await page.getByRole("button",{name:"Data explorer",exact:true}).click();
         await page.getByRole("navigation",{name:"Explorer sources"}).getByRole("button",{name:source,exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
+        await page.getByRole("navigation",{name:"Explorer record types"}).getByRole("button",{name:"Equipment",exact:true}).click();
+        await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(1);
     });
 }
