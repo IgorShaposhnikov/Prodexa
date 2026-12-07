@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <UserSecretsId>Prodexa.AppHost-7d0e92c1-4dd9-4db6-a173-99b7d09e4b81</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

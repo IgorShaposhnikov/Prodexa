@@ -125,6 +125,28 @@ jobs:
           fi
 
           python3 scripts/demo.py --url http://localhost:5080
+          # Restart against the same named volume without supplying a new password.
+          kill "$apphost_pid"
+          wait "$apphost_pid" || true
+          dotnet run --project src/Prodexa.AppHost/Prodexa.AppHost.csproj >> /tmp/prodexa-apphost.log 2>&1 &
+          apphost_pid=$!
+          ready=false
+          for attempt in $(seq 1 90); do
+            if curl --silent --fail --max-time 2 'http://localhost:5080/api/production/tasks?limit=1' > /dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$apphost_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != "true" ]; then
+            cat /tmp/prodexa-apphost.log
+            echo 'Aspire failed to reconnect to its persistent PostgreSQL volume.'
+            exit 1
+          fi
+          python3 scripts/demo.py --url http://localhost:5080
           for attempt in $(seq 1 90); do
             if curl --silent --fail --max-time 2 'http://localhost:5081/' > /dev/null 2>&1; then
               break
