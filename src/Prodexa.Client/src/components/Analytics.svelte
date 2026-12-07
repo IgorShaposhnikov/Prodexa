@@ -153,7 +153,7 @@
         <div class="mt-5 grid gap-3"><div class="section-heading"><div><h3>Downtime trend</h3><p>12 equal-duration intervals across the selected window (UTC).</p></div><button class="secondary" onclick={loadTrend} disabled={busy || trendBusy}>{trendBusy ? "Loading…" : "Load trend"}</button></div>
             {#if trendError}<p class="error" role="alert">{trendError}</p>{/if}
             {#if trend.length}
-                <div class="table-scroll"><svg viewBox="0 0 720 230" class="block w-full min-w-[420px]" role="img" aria-label="Downtime minutes by reporting interval">
+                <div class="mt-2.5 overflow-x-auto rounded border border-[var(--line)]"><svg viewBox="0 0 720 230" class="block w-full min-w-[420px]" role="img" aria-label="Downtime minutes by reporting interval">
                     {#each [0,.25,.5,.75,1] as fraction}
                         <line x1="55" x2="710" y1={190-170*fraction} y2={190-170*fraction} stroke="var(--line)"/>
                         <text x="48" y={194-170*fraction} text-anchor="end" fill="var(--muted)" font-size="10">{number(Math.max(1,...trend.map(item=>item.downtimeMinutes))*fraction)}</text>
