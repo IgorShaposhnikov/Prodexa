@@ -157,6 +157,11 @@ for (const method of ["paste", "file"]) {
         expect(new URL(scopedReport.url()).searchParams.get("sourceSystem")).toBe(source);
         expect(new URL(scopedReport.url()).searchParams.get("datasetId")).toBe(dataset);
         await expect(page.getByRole("heading",{name:"Report result"})).toBeVisible();
+        await page.getByRole("button",{name:"Hide filters",exact:true}).click();
+        await expect(page.getByRole("combobox",{name:"Analytics dataset"})).toBeHidden();
+        await expect(page.getByRole("heading",{name:"Report result"})).toBeVisible();
+        await page.getByRole("button",{name:"Show filters",exact:true}).click();
+        await expect(page.getByRole("combobox",{name:"Analytics dataset"})).toHaveValue(dataset+" · 3 revisions");
         expect(Number(await page.getByRole("meter",{name:"Total downtime"}).getAttribute("aria-valuenow"))).toBeCloseTo(121/60,6);
         const report = await page.request.get("/api/equipment/"+machine+"/downtime?periodStart=2020-01-01T00:00:00Z&periodEnd=2020-01-02T00:00:00Z");
         expect(report.ok()).toBeTruthy();
@@ -172,6 +177,11 @@ for (const method of ["paste", "file"]) {
         await page.getByRole("button",{name:"Open Explorer dataset"}).click();
         await page.getByRole("option",{name:dataset+" · 3 revisions",exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
+        await page.getByRole("button",{name:"Hide filters",exact:true}).click();
+        await expect(page.getByRole("combobox",{name:"Explorer dataset"})).toBeHidden();
+        await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
+        await page.getByRole("button",{name:"Show filters",exact:true}).click();
+        await expect(page.getByRole("combobox",{name:"Explorer dataset"})).toHaveValue(dataset+" · 3 revisions");
         await page.getByLabel("Search records",{exact:true}).fill("UNPLANNED_TEST_REASON");
         await page.getByRole("button",{name:"Search",exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(1);
