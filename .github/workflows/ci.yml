@@ -130,32 +130,36 @@ jobs:
           fi
 
           python3 scripts/demo.py --url http://localhost:5080
-          # Reproduce a legacy volume whose role password differs from the configured secret.
+          # Preserve the initialized volume and reproduce the user's mismatched secret.
           container=$(docker ps --filter volume=prodexa-postgres-age --format '{{.ID}}')
           test -n "$container"
-          wrong=$(openssl rand -hex 32)
-          printf '%s\n%s\n' "$wrong" "$wrong" | docker exec -i "$container" psql -X -w -U postgres -d postgres -v ON_ERROR_STOP=1 -c '\password postgres'
-          unset wrong
-          if docker exec "$container" sh -ec 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -w -h 127.0.0.1 -U postgres -d postgres -Atc "SELECT 1"' > /dev/null 2>&1; then
-            echo 'The recovery test did not reproduce the credential mismatch.'
-            exit 1
-          fi
-          python3 scripts/configure-postgres.py
-          python3 scripts/configure-postgres.py
-
-          # Restart against the same named volume and check that the old API really stopped.
+          hba_before=$(docker exec "$container" sha256sum /var/lib/postgresql/data/pg_hba.conf)
           kill "$apphost_pid"
           wait "$apphost_pid" || true
-          for attempt in $(seq 1 30); do
-            if ! curl --silent --fail --max-time 2 'http://localhost:5080/api/production/tasks?limit=1' > /dev/null 2>&1; then
+          for attempt in $(seq 1 60); do
+            if [ -z "$(docker ps --filter volume=prodexa-postgres-age --format '{{.ID}}')" ] && ! curl --silent --fail --max-time 2 'http://localhost:5080/api/production/tasks?limit=1' > /dev/null 2>&1; then
               break
             fi
             sleep 1
           done
+          test -z "$(docker ps --filter volume=prodexa-postgres-age --format '{{.ID}}')"
           if curl --silent --fail --max-time 2 'http://localhost:5080/api/production/tasks?limit=1' > /dev/null 2>&1; then
             echo 'The previous Aspire API is still running.'
             exit 1
           fi
+
+          # Changing only the saved secret guarantees that it differs from the stored role password.
+          wrong=$(openssl rand -hex 32)
+          printf '{"Parameters:postgres-password":"%s"}' "$wrong" | dotnet user-secrets set --project src/Prodexa.AppHost/Prodexa.AppHost.csproj > /dev/null
+          unset wrong
+          python3 scripts/configure-postgres.py | tee /tmp/prodexa-recovery.log
+          grep -q 'recovering' /tmp/prodexa-recovery.log
+          python3 scripts/configure-postgres.py | tee /tmp/prodexa-recovery-repeat.log
+          if grep -q 'recovering' /tmp/prodexa-recovery-repeat.log; then
+            echo 'The configured password was not preserved.'
+            exit 1
+          fi
+
           (
             cd src/Prodexa.AppHost
             exec dotnet bin/Release/net10.0/Prodexa.AppHost.dll
@@ -177,7 +181,11 @@ jobs:
             echo 'Aspire failed to reconnect to its persistent PostgreSQL volume.'
             exit 1
           fi
-          python3 scripts/demo.py --url http://localhost:5080
+          container=$(docker ps --filter volume=prodexa-postgres-age --format '{{.ID}}')
+          test -n "$container"
+          test "$(docker exec "$container" sha256sum /var/lib/postgresql/data/pg_hba.conf)" = "$hba_before"
+          python3 scripts/demo.py --url http://localhost:5080 | tee /tmp/prodexa-replay.log
+          grep -q 'Imported: 0, skipped: 21' /tmp/prodexa-replay.log
           for attempt in $(seq 1 90); do
             if curl --silent --fail --max-time 2 'http://localhost:5081/' > /dev/null 2>&1; then
               break

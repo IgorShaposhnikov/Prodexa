@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure the local Aspire PostgreSQL secret and repair an existing development volume."""
+"""Configure the local Aspire secret and recover a stopped PostgreSQL development volume."""
 
 import json
 import os
@@ -7,16 +7,19 @@ import secrets
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APPHOST = ROOT / "src" / "Prodexa.AppHost" / "Prodexa.AppHost.csproj"
+SECRET_KEY = "Parameters:postgres-password"
 VOLUME = "prodexa-postgres-age"
 IMAGE = "docker.io/apache/age:release_PG17_1.7.0"
+DATA = "/var/lib/postgresql/data"
 
 
 def run(*args, input_text=None, env=None, required=True):
-    # Never echo subprocess commands, output or arguments containing credentials.
+    # Credentials and subprocess output must not be included in generic errors.
     result = subprocess.run(
         args,
         input=None if input_text is None else input_text.encode("utf-8"),
@@ -37,27 +40,88 @@ def output(result):
     return result.stdout.decode("utf-8").rstrip("\r\n")
 
 
+def get_password():
+    result = run("dotnet", "user-secrets", "list", "--project", str(APPHOST))
+    prefix = SECRET_KEY + " = "
+
+    for line in output(result).splitlines():
+        if line.startswith(prefix) and line[len(prefix):]:
+            return line[len(prefix):]
+
+    return secrets.token_hex(32)
+
+
 def save_password(password):
-    # JSON on stdin keeps the password out of the command line and terminal output.
     run(
         "dotnet", "user-secrets", "set", "--project", str(APPHOST),
-        input_text=json.dumps({"Parameters:postgres-password": password}),
+        input_text=json.dumps({SECRET_KEY: password}),
     )
 
 
-def socket_ready(container):
-    for _ in range(60):
-        result = run(
-            "docker", "exec", container, "psql", "-X", "-w", "-U", "postgres",
-            "-d", "postgres", "-Atc", "SELECT 1", required=False,
+def ensure_stopped():
+    containers = output(run("docker", "ps", "--filter", f"volume={VOLUME}", "--format", "{{.Names}}")).splitlines()
+
+    if containers:
+        raise RuntimeError("Stop Aspire and all containers using the Prodexa volume first: " + ", ".join(containers))
+
+
+@contextmanager
+def temporary_postgres(password, recovery):
+    # Use a private network namespace and an OS-authenticated local socket.
+    # The temporary HBA file lives in the container, never in the data volume.
+    ensure_stopped()
+    command = (
+        'test -s "$PGDATA/PG_VERSION" || { echo "Missing initialized PGDATA" >&2; exit 1; }; '
+        'exec postgres -D "$PGDATA" -c listen_addresses=127.0.0.1 '
+        '-c unix_socket_directories=/tmp'
+    )
+
+    if recovery:
+        command = (
+            "umask 077; printf '%s\\n' 'local all postgres peer' "
+            "'host all postgres 127.0.0.1/32 scram-sha-256' "
+            "> /tmp/prodexa-recovery-hba.conf; " + command
+            + " -c hba_file=/tmp/prodexa-recovery-hba.conf"
         )
 
-        if result.returncode == 0 and output(result) == "1":
-            return
+    env = dict(os.environ, POSTGRES_PASSWORD=password)
+    container = output(run(
+        "docker", "run", "--detach", "--network", "none",
+        "--user", "postgres", "--entrypoint", "sh",
+        "--mount", f"type=volume,source={VOLUME},target={DATA}",
+        "--env", f"PGDATA={DATA}", "--env", "POSTGRES_PASSWORD",
+        IMAGE, "-ec", command, env=env,
+    ))
 
-        time.sleep(1)
+    try:
+        for _ in range(60):
+            state = run("docker", "inspect", "--format", "{{.State.Status}}", container)
+            if output(state) != "running":
+                # Only startup diagnostics are emitted here, before any password change.
+                logs = run("docker", "logs", "--tail", "12", container, required=False)
+                details = (logs.stdout + logs.stderr).decode("utf-8", errors="replace").strip()
+                raise RuntimeError("Temporary PostgreSQL exited during startup.\n" + details)
 
-    raise RuntimeError("PostgreSQL is not accessible through its local socket. Check the container logs and local authentication.")
+            ready = run(
+                "docker", "exec", container, "pg_isready", "-h", "127.0.0.1",
+                "-U", "postgres", "-d", "postgres", required=False,
+            )
+
+            if ready.returncode == 0:
+                break
+
+            time.sleep(1)
+        else:
+            raise RuntimeError("Temporary PostgreSQL did not become ready.")
+
+        yield container
+    finally:
+        state = run("docker", "inspect", "--format", "{{.State.Running}}", container, required=False)
+        if output(state) == "true":
+            run("docker", "stop", "--time", "60", container)
+
+        # Remove only the temporary container, not its named volume.
+        run("docker", "rm", container)
 
 
 def tcp_authenticates(container):
@@ -71,62 +135,48 @@ def tcp_authenticates(container):
 
 
 def synchronize(container, password):
-    socket_ready(container)
+    if tcp_authenticates(container):
+        return
+
+    # Peer authenticates the Linux postgres user, independently of the old role password.
+    # psql encrypts the new password before sending ALTER ROLE to PostgreSQL.
+    run(
+        "docker", "exec", "-i", "--user", "postgres", container,
+        "psql", "-X", "-w", "-h", "/tmp", "-U", "postgres", "-d", "postgres",
+        "-v", "ON_ERROR_STOP=1", "-c", "SET password_encryption = 'scram-sha-256'",
+        "-c", r"\password postgres", input_text=f"{password}\n{password}\n",
+    )
 
     if not tcp_authenticates(container):
-        # psql encrypts the password client-side before issuing ALTER ROLE.
-        # No password is passed as a process argument or written to an SQL file.
-        run(
-            "docker", "exec", "-i", container, "psql", "-X", "-w", "-U", "postgres",
-            "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", r"\password postgres",
-            input_text=f"{password}\n{password}\n",
-        )
-
-    if not tcp_authenticates(container):
-        raise RuntimeError("TCP authentication still fails; the database volume has not been deleted.")
-
-    save_password(password)
+        raise RuntimeError("Password synchronization failed inside the recovery container.")
 
 
 def configure():
-    containers = output(run("docker", "ps", "--filter", f"volume={VOLUME}", "--format", "{{.ID}}")).splitlines()
+    ensure_stopped()
     volumes = output(run("docker", "volume", "ls", "--format", "{{.Name}}")).splitlines()
-
-    if len(containers) > 1:
-        raise RuntimeError("Multiple running containers use the Prodexa volume. Stop the duplicate AppHosts first.")
-
-    if containers:
-        container = containers[0]
-        password = output(run("docker", "exec", container, "printenv", "POSTGRES_PASSWORD"))
-
-        if not password:
-            raise RuntimeError("The running container has no POSTGRES_PASSWORD.")
-
-        synchronize(container, password)
-        print("PostgreSQL authentication verified; AppHost secret saved. Restart Aspire.")
-        return
+    password = get_password()
 
     if VOLUME not in volumes:
-        # No database has been initialized, so a new local secret is safe.
-        save_password(secrets.token_hex(32))
+        save_password(password)
         print("Local AppHost PostgreSQL secret configured. Start Aspire normally.")
         return
 
-    # Recover an existing stopped volume in an isolated container, without exposing a port.
-    password = secrets.token_hex(32)
-    env = dict(os.environ, POSTGRES_PASSWORD=password)
-    container = output(run(
-        "docker", "run", "--detach", "--rm", "--network", "none",
-        "--mount", f"type=volume,source={VOLUME},target=/var/lib/postgresql/data",
-        "--env", "POSTGRES_PASSWORD", IMAGE, env=env,
-    ))
+    # Reuse the saved secret. Repair via peer only if ordinary authentication fails.
+    with temporary_postgres(password, recovery=False) as container:
+        already_configured = tcp_authenticates(container)
 
-    try:
-        synchronize(container, password)
-    finally:
-        run("docker", "stop", container)
+    if not already_configured:
+        print("Existing PostgreSQL password differs from the AppHost secret; recovering.")
+        with temporary_postgres(password, recovery=True) as container:
+            synchronize(container, password)
 
-    print("Existing PostgreSQL volume recovered; AppHost secret saved. Start Aspire normally.")
+        # Verify a fresh server with the original HBA, not the recovery configuration.
+        with temporary_postgres(password, recovery=False) as container:
+            if not tcp_authenticates(container):
+                raise RuntimeError("TCP authentication failed with the original PostgreSQL configuration.")
+
+    save_password(password)
+    print("PostgreSQL authentication verified; AppHost secret saved. Start Aspire normally.")
 
 
 if __name__ == "__main__":
