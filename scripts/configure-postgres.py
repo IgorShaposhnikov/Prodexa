@@ -21,15 +21,22 @@ DATA = "/var/lib/postgresql/data"
 
 def run(*args, input_text=None, env=None, required=True):
     # Credentials and subprocess output must not be included in generic errors.
-    result = subprocess.run(
-        args,
-        input=None if input_text is None else input_text.encode("utf-8"),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=env,
-        cwd=ROOT,
-        check=False,
-    )
+    executable = shutil.which(args[0])
+    if executable is None:
+        raise RuntimeError(f"Required executable '{args[0]}' was not found on PATH.")
+
+    try:
+        result = subprocess.run(
+            (executable, *args[1:]),
+            input=None if input_text is None else input_text.encode("utf-8"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            cwd=ROOT,
+            check=False,
+        )
+    except OSError as error:
+        raise RuntimeError(f"Could not start {args[0]} {args[1]} (OS error {error.winerror if hasattr(error, 'winerror') else error.errno}).") from error
 
     if required and result.returncode:
         raise RuntimeError(f"{args[0]} {args[1]} failed (exit {result.returncode}).")
@@ -57,7 +64,7 @@ def save_password(password):
     # Keep the .NET store in sync for direct AppHost launches as well.
     env = dict(os.environ, PRODEXA_RECOVERY_PASSWORD=password)
     run(
-        "aspire", "secret", "set", SECRET_KEY,
+        "dotnet", "tool", "run", "aspire", "secret", "set", SECRET_KEY,
         "--apphost", str(APPHOST), "--environment", "Development",
         "--envvar", "PRODEXA_RECOVERY_PASSWORD", "--non-interactive",
         env=env,
@@ -162,8 +169,10 @@ def synchronize(container, password):
 
 
 def configure():
-    if shutil.which("aspire") is None:
-        raise RuntimeError("Aspire CLI 17 is required. Install it with: dotnet tool install --global Aspire.Cli --version 17.0.0")
+    # Always use the repository-pinned CLI rather than a global Aspire executable.
+    result = run("dotnet", "tool", "run", "aspire", "--version", required=False)
+    if result.returncode != 0:
+        raise RuntimeError("The repository Aspire CLI is not restored. Run 'dotnet tool restore' from the repository root.")
 
     ensure_stopped()
     if os.environ.get("Parameters__postgres-password") or os.environ.get(SECRET_KEY):
@@ -180,6 +189,10 @@ def configure():
     with temporary_postgres(password, recovery=False) as container:
         already_configured = tcp_authenticates(container)
 
+    # Persist the selected secret before changing the database. If the CLI cannot
+    # save it, leave the existing role password untouched.
+    save_password(password)
+
     if not already_configured:
         print("Existing PostgreSQL password differs from the AppHost secret; recovering.")
         with temporary_postgres(password, recovery=True) as container:
@@ -190,7 +203,6 @@ def configure():
             if not tcp_authenticates(container):
                 raise RuntimeError("TCP authentication failed with the original PostgreSQL configuration.")
 
-    save_password(password)
     print("PostgreSQL authentication verified; Aspire Development and .NET secrets synchronized.")
 
 

@@ -8,19 +8,20 @@ Prodexa imports interconnected production records with source provenance and ana
 
 Requires a .NET 10 or newer SDK, the .NET 10 runtime, Docker (running), Node.js 22.12+ or 24 with npm, and Python 3 for the demo verification script. The application targets `net10.0`; `global.json` prefers a 10.x SDK if present but allows a newer installed SDK (for example, 11.0.100) to build it.
 
-On the first setup, configure the local PostgreSQL password from the repository root:
+On the first setup, restore repository tools and configure the local PostgreSQL password from the repository root:
 
 ```sh
+dotnet tool restore
 python3 scripts/configure-postgres.py
 ```
 
-Then start the Aspire AppHost as usual (on subsequent launches, no configuration command is needed):
+Then start Aspire (on subsequent launches, no configuration command is needed):
 
 ```sh
-dotnet run --project src/Prodexa.AppHost/Prodexa.AppHost.csproj
+dotnet tool run aspire run --apphost src/Prodexa.AppHost/Prodexa.AppHost.csproj --environment Development
 ```
 
-The AppHost uses the explicit secret `Parameters:postgres-password`. The configuration script requires Aspire CLI 17 (install with `dotnet tool install --global Aspire.Cli --version 17.0.0` if needed) and synchronizes both the Aspire Development secret store and .NET User Secrets. Use `aspire run --apphost src/Prodexa.AppHost/Prodexa.AppHost.csproj --environment Development` for local CLI launches. If a previously initialized volume reports password authentication failures, stop Aspire completely and run the configuration script again. It reuses the saved secret (or generates one if missing), starts an isolated temporary PostgreSQL container, and checks normal TCP authentication. On a mismatch it uses a container-local temporary peer authentication configuration to reset the postgres role, then verifies TCP authentication in a fresh container with the original configuration. The data volume and its pg_hba.conf are not removed or overwritten. No host ports are published during recovery. The script refuses to operate while another running container uses the volume. Start Aspire again after successful recovery. On Windows use `python scripts/configure-postgres.py` if Python is installed as `python`.
+The AppHost uses the explicit secret `Parameters:postgres-password`. The repository pins Aspire CLI 17.0.0 in its .NET tool manifest, matching the AppHost packages. Both the configuration script and the launch command use this local tool, independently of any global Aspire CLI. The configuration script synchronizes the Aspire Development secret store and .NET User Secrets. Do not launch using an older global Aspire CLI. If a previously initialized volume reports password authentication failures, stop Aspire completely and run the configuration script again. It reuses the saved secret (or generates one if missing), starts an isolated temporary PostgreSQL container, and checks normal TCP authentication. On a mismatch it uses a container-local temporary peer authentication configuration to reset the postgres role, then verifies TCP authentication in a fresh container with the original configuration. The data volume and its pg_hba.conf are not removed or overwritten. No host ports are published during recovery. The script refuses to operate while another running container uses the volume. Start Aspire again after successful recovery. On Windows use `python scripts/configure-postgres.py` if Python is installed as `python`.
 
 Aspire starts PostgreSQL 17 with Apache AGE 1.7.0, the modular API at `http://localhost:5080`, and the Svelte client at `http://localhost:5081`. Aspire manages npm installation and the Vite process. The development AppHost enables EF Core migrations on startup; running the API independently does not automatically migrate the database. A dedicated persistent Docker volume (`prodexa-postgres-age`) keeps local data between runs. The previous relational-only volume is left untouched.
 
