@@ -8,11 +8,19 @@ Prodexa imports interconnected production records with source provenance and ana
 
 Requires a .NET 10 or newer SDK, the .NET 10 runtime, Docker (running), Node.js 22.12+ or 24 with npm, and Python 3 for the demo verification script. The application targets `net10.0`; `global.json` prefers a 10.x SDK if present but allows a newer installed SDK (for example, 11.0.100) to build it.
 
-Start the Aspire AppHost from the repository root:
+On the first setup, configure the local PostgreSQL password from the repository root:
+
+```sh
+python3 scripts/configure-postgres.py
+```
+
+Then start the Aspire AppHost as usual (on subsequent launches, no configuration command is needed):
 
 ```sh
 dotnet run --project src/Prodexa.AppHost/Prodexa.AppHost.csproj
 ```
+
+The AppHost uses the explicit secret `Parameters:postgres-password` in .NET User Secrets. If a previously initialized volume reports password authentication failures, run the configuration script again. It uses the running Prodexa container's password, or starts an isolated temporary container for a stopped volume, synchronizes the local PostgreSQL role if necessary, verifies TCP authentication, and saves the matching secret. No volume is removed and no network authentication is disabled. Restart Aspire after recovery. The script is intended only for the local development volume; if local socket authentication was manually restricted, it fails without changing that policy.
 
 Aspire starts PostgreSQL 17 with Apache AGE 1.7.0, the modular API at `http://localhost:5080`, and the Svelte client at `http://localhost:5081`. Aspire manages npm installation and the Vite process. The development AppHost enables EF Core migrations on startup; running the API independently does not automatically migrate the database. A dedicated persistent Docker volume (`prodexa-postgres-age`) keeps local data between runs. The previous relational-only volume is left untouched.
 

@@ -1,6 +1,9 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-var postgres = builder.AddPostgres("postgres")
+// A persistent data volume must use a configured password, not a per-launch fallback.
+var postgresPassword = builder.AddParameter("postgres-password", secret: true);
+
+var postgres = builder.AddPostgres("postgres", password: postgresPassword)
     .WithImageTag("17")
     .WithDataVolume("prodexa-postgres-age")
     .WithImage("apache/age", "release_PG17_1.7.0")
