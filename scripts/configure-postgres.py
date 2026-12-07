@@ -4,6 +4,7 @@
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -52,6 +53,15 @@ def get_password():
 
 
 def save_password(password):
+    # Aspire 17 moved CLI-managed secrets to its own environment-specific store.
+    # Keep the .NET store in sync for direct AppHost launches as well.
+    env = dict(os.environ, PRODEXA_RECOVERY_PASSWORD=password)
+    run(
+        "aspire", "secret", "set", SECRET_KEY,
+        "--apphost", str(APPHOST), "--environment", "Development",
+        "--envvar", "PRODEXA_RECOVERY_PASSWORD", "--non-interactive",
+        env=env,
+    )
     run(
         "dotnet", "user-secrets", "set", "--project", str(APPHOST),
         input_text=json.dumps({SECRET_KEY: password}),
@@ -152,7 +162,12 @@ def synchronize(container, password):
 
 
 def configure():
+    if shutil.which("aspire") is None:
+        raise RuntimeError("Aspire CLI 17 is required. Install it with: dotnet tool install --global Aspire.Cli --version 17.0.0")
+
     ensure_stopped()
+    if os.environ.get("Parameters__postgres-password") or os.environ.get(SECRET_KEY):
+        raise RuntimeError("Remove the PostgreSQL parameter environment override before recovery.")
     volumes = output(run("docker", "volume", "ls", "--format", "{{.Name}}")).splitlines()
     password = get_password()
 
@@ -176,7 +191,7 @@ def configure():
                 raise RuntimeError("TCP authentication failed with the original PostgreSQL configuration.")
 
     save_password(password)
-    print("PostgreSQL authentication verified; AppHost secret saved. Start Aspire normally.")
+    print("PostgreSQL authentication verified; Aspire Development and .NET secrets synchronized.")
 
 
 if __name__ == "__main__":

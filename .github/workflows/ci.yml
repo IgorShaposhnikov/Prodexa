@@ -96,6 +96,9 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Install Aspire CLI
+        run: dotnet tool install --global Aspire.Cli --version 17.0.0
+
       - name: Launch Aspire and verify all three analytics scenarios and client
         shell: bash
         run: |
@@ -148,7 +151,11 @@ jobs:
             exit 1
           fi
 
-          # Changing only the saved secret guarantees that it differs from the stored role password.
+          # The CLI-owned Development secret can diverge from the .NET store after migration.
+          wrong_cli=$(openssl rand -hex 32)
+          PRODEXA_RECOVERY_PASSWORD="$wrong_cli" aspire secret set Parameters:postgres-password --apphost src/Prodexa.AppHost/Prodexa.AppHost.csproj --environment Development --envvar PRODEXA_RECOVERY_PASSWORD --non-interactive > /dev/null
+          unset wrong_cli
+          # Changing the legacy secret reproduces a database password mismatch as well.
           wrong=$(openssl rand -hex 32)
           printf '{"Parameters:postgres-password":"%s"}' "$wrong" | dotnet user-secrets set --project src/Prodexa.AppHost/Prodexa.AppHost.csproj > /dev/null
           unset wrong
@@ -160,10 +167,7 @@ jobs:
             exit 1
           fi
 
-          (
-            cd src/Prodexa.AppHost
-            exec dotnet bin/Release/net10.0/Prodexa.AppHost.dll
-          ) >> /tmp/prodexa-apphost.log 2>&1 &
+          aspire run --apphost src/Prodexa.AppHost/Prodexa.AppHost.csproj --environment Development --non-interactive >> /tmp/prodexa-apphost.log 2>&1 &
           apphost_pid=$!
           ready=false
           for attempt in $(seq 1 90); do
