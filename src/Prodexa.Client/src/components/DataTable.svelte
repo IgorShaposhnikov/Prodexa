@@ -1,8 +1,8 @@
 <script>
-    let { columns, rows, oninspect } = $props();
+    let { columns, rows, oninspect, fill = false } = $props();
 </script>
 
-<div class="table-scroll">
+<div class={"table-scroll " + (fill ? "min-[681px]:min-h-0 min-[681px]:max-h-none min-[681px]:flex-1" : "")}>
     <table>
         <thead><tr>{#each columns as column}<th scope="col">{column}</th>{/each}{#if oninspect}<th scope="col">Details</th>{/if}</tr></thead>
         <tbody>

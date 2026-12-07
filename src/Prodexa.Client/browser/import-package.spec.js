@@ -132,6 +132,7 @@ for (const method of ["paste", "file"]) {
         await expect(page.getByRole("button",{name:"Open Analytics source"})).toBeEnabled();
         await page.getByRole("button",{name:"Open Analytics source"}).click();
         await page.getByRole("option",{name:source,exact:true}).click();
+        await expect(page.getByRole("combobox",{name:"Analytics source"})).toHaveValue(source);
         await expect(page.getByRole("combobox",{name:"Equipment ID"})).toHaveValue(machine);
         await page.getByRole("button",{name:"Open Analytics dataset"}).click();
         await page.getByRole("option",{name:secondDataset+" · 1 revisions",exact:true}).click();
@@ -151,7 +152,10 @@ for (const method of ["paste", "file"]) {
         await page.getByLabel("Period end (UTC)",{exact:true}).fill("2020-01-02T00:00");
         const reportResponse = page.waitForResponse(response => response.url().includes("/api/equipment/"+machine+"/downtime?") && response.request().method()==="GET");
         await page.getByRole("button",{name:"Run report"}).click();
-        expect((await reportResponse).status()).toBe(200);
+        const scopedReport = await reportResponse;
+        expect(scopedReport.status()).toBe(200);
+        expect(new URL(scopedReport.url()).searchParams.get("sourceSystem")).toBe(source);
+        expect(new URL(scopedReport.url()).searchParams.get("datasetId")).toBe(dataset);
         await expect(page.getByRole("heading",{name:"Report result"})).toBeVisible();
         expect(Number(await page.getByRole("meter",{name:"Total downtime"}).getAttribute("aria-valuenow"))).toBeCloseTo(121/60,6);
         const report = await page.request.get("/api/equipment/"+machine+"/downtime?periodStart=2020-01-01T00:00:00Z&periodEnd=2020-01-02T00:00:00Z");
@@ -160,6 +164,8 @@ for (const method of ["paste", "file"]) {
         await page.getByRole("button",{name:"Data explorer",exact:true}).click();
         await page.getByRole("navigation",{name:"Explorer sources"}).getByRole("button",{name:source,exact:true}).click();
         await expect(page.getByRole("cell",{name:machine,exact:true})).toHaveCount(2);
+        await expect(page.getByRole("navigation",{name:"Explorer sources"}).getByRole("button",{name:source,exact:true})).toHaveClass(/active/);
+        await expect(page.getByRole("navigation",{name:"Explorer sources"}).getByRole("button",{name:"All sources",exact:true})).not.toHaveClass(/active/);
         await page.getByRole("button",{name:"Open Explorer dataset"}).click();
         await page.getByRole("option",{name:secondDataset+" · 1 revisions",exact:true}).click();
         await expect(page.getByText("No matching records.",{exact:true})).toBeVisible();

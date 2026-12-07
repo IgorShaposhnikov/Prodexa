@@ -87,7 +87,6 @@
 
     async function load(start = 0, refresh = false) {
         busy = true;
-        rows = [];
         error = "";
         try {
             if (refresh) {
@@ -106,11 +105,18 @@
         } catch (reason) { error = reason.message; rows = []; more = false; }
         finally { busy = false; }
     }
+    let lastInitialSource;
     $effect(() => {
+        const requestedSource = initialSource;
         if (active) {
-            if (source !== initialSource) datasetId = "";
-            source = initialSource;
-            untrack(() => load(0,true));
+            untrack(() => {
+                if (lastInitialSource !== requestedSource) {
+                    source = requestedSource;
+                    datasetId = "";
+                    lastInitialSource = requestedSource;
+                }
+                load(0,true);
+            });
         }
     });
 </script>
@@ -120,15 +126,18 @@
         <button class:active={!source} disabled={busy} onclick={() => {source="";datasetId="";load(0,true);}}>All sources</button>
         {#each visibleSources as item (item.sourceSystem)}<button class:active={source===item.sourceSystem} disabled={busy} onclick={() => {source=item.sourceSystem;datasetId="";load(0,true);}}><span class="min-w-0 break-all">{item.sourceSystem}</span></button>{/each}
     </nav><div class="sidebar-divider"></div><p class="sidebar-label">RECORD TYPES</p><label class="mb-2">Filter types<input type="search" bind:value={typeFilter} placeholder="Search types…"/></label><nav aria-label="Explorer record types"><button class:active={kind==="events"} disabled={busy} onclick={() => selectKind("events")}>Downtime</button><button class:active={kind==="equipment"} disabled={busy} onclick={() => selectKind("equipment")}>Equipment</button><button class:active={kind==="provenance"} disabled={busy} onclick={() => selectKind("provenance")}>Source revisions</button>{#each visibleTypes as type}<button class:active={kind===type} disabled={busy} onclick={() => selectKind(type)}>{type}</button>{/each}</nav></aside>
-    <div class="workspace-content"><section class="panel"><h2>{kind === "events" ? "Downtime events" : kind === "equipment" ? "Equipment" : kind === "provenance" ? "Source revisions" : kind}</h2><p>Stored records, not original CSV rows. Source and dataset filters use recorded provenance.</p>
-        {#if source}<div class="fields-grid"><label>Dataset<Select label="Explorer dataset" bind:value={datasetId} options={[{value:"",label:"All records (including unassigned)"},...datasets.map(item=>({value:item.datasetId,label:item.datasetId+" · "+item.recordCount+" revisions"}))]} disabled={busy} onchange={() => load(0,true)}/></label></div>{/if}
+    <div class="workspace-content min-[681px]:flex min-[681px]:flex-col"><section class="panel min-[681px]:mb-0 min-[681px]:flex min-[681px]:min-h-0 min-[681px]:flex-1 min-[681px]:flex-col"><h2>{kind === "events" ? "Downtime events" : kind === "equipment" ? "Equipment" : kind === "provenance" ? "Source revisions" : kind}</h2><p>Stored records, not original CSV rows. Source and dataset filters use recorded provenance.</p>
+        <div class="fields-grid"><label>Dataset<Select label="Explorer dataset" bind:value={datasetId} options={[{value:"",label:"All records (including unassigned)"},...datasets.map(item=>({value:item.datasetId,label:item.datasetId+" · "+item.recordCount+" revisions"}))]} disabled={busy || !source} onchange={() => load(0,true)}/></label></div>
         {#if kind === "events"}<div class="fields-grid"><label>Equipment<Select label="Explorer equipment" bind:value={equipment} options={[{value:"",label:"All equipment"},...coverage.map(item=>({value:item.equipmentId,label:item.equipmentId}))]} disabled={busy} onchange={() => load(0)}/></label></div>{/if}
         {#if kind === "provenance"}<form class="fields-grid" onsubmit={event => {event.preventDefault();load(0);}}><label>Record type<Select label="Provenance record type" bind:value={recordType} options={[{value:"",label:"All record types"},...recordTypes.map(value=>({value,label:value}))]} disabled={busy} onchange={() => load(0)}/></label><label>Canonical target ID<input bind:value={targetId} placeholder="Exact identifier"/></label><div class="self-end"><button class="primary" disabled={busy}>Search revisions</button></div></form>{/if}
         <form class="fields-grid" onsubmit={applySearch}><label>Search records<input type="search" bind:value={searchText} placeholder={searchPlaceholder} disabled={busy}/></label><label>Sort by {sortLabel}<Select label="Record sort direction" bind:value={descending} options={[{value:false,label:"Ascending"},{value:true,label:"Descending"}]} disabled={busy} onchange={() => load(0)}/></label><div class="flex flex-wrap gap-2 self-end"><button class="primary" disabled={busy}>Search</button><button type="button" class="secondary" disabled={busy || (!searchText && !search)} onclick={clearSearch}>Clear</button></div></form>
         {#if search}<p class="muted mb-2">Matching records: {search}</p>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
-        {#if rows.length}<DataTable {columns} {rows} oninspect={inspect}/>{:else}<p>{busy?"Loading…":"No matching records."}</p>{/if}
-        <div class="actions"><button class="secondary" disabled={busy || !rows.length} onclick={exportPage}>Export current page (CSV)</button><button class="secondary" disabled={busy || !offset} onclick={() => load(Math.max(0,offset-50))}>Previous</button><span class="self-center text-muted">{rows.length ? offset+1 : 0}–{offset+rows.length}</span><button class="secondary" disabled={busy || !more} onclick={() => load(offset+50)}>Next</button></div>
+        <div class="relative flex min-h-40 flex-1 flex-col" aria-busy={busy}>
+            {#if rows.length}<DataTable {columns} {rows} oninspect={inspect} fill={true}/>{:else}<p class="m-auto p-4">{busy?"Loading…":"No matching records."}</p>{/if}
+            {#if busy && rows.length}<div class="absolute inset-0 z-10 grid place-items-center rounded bg-[var(--surface)]/80" role="status"><span class="flex items-center gap-2"><span aria-hidden="true" class="size-4 rounded-full border-2 border-brand border-r-transparent motion-safe:animate-spin"></span>Loading…</span></div>{/if}
+        </div>
+        <div class="actions shrink-0"><button class="secondary" disabled={busy || !rows.length} onclick={exportPage}>Export current page (CSV)</button><button class="secondary" disabled={busy || !offset} onclick={() => load(Math.max(0,offset-50))}>Previous</button><span class="self-center text-muted">{rows.length ? offset+1 : 0}–{offset+rows.length}</span><button class="secondary" disabled={busy || !more} onclick={() => load(offset+50)}>Next</button></div>
     </section></div>
 </div>
 
