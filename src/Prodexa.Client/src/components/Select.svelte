@@ -43,10 +43,10 @@
 </script>
 
 <Combobox.Root type="single" bind:value={() => key(value), change} bind:open={() => open, setOpen} {items} inputValue={open ? undefined : (selected?.label ?? String(value ?? ""))} allowDeselect={false} {disabled}>
-    <div class={"relative min-w-0 " + className}>
+    <div class={"relative min-w-0 " + (disabled ? "opacity-50 cursor-not-allowed " : "") + className}>
         <div class={tags ? "flex min-h-8 min-w-0 flex-wrap items-center gap-1 rounded border border-line bg-[var(--control)] py-1 pl-1 pr-8 focus-within:border-brand" : ""} data-tag-control={tags ? "" : undefined}>
             {#if tags}{@render tags()}{/if}
-            <Combobox.Input {id} class={tags ? "min-w-16 flex-1 border-0! bg-transparent! p-1! text-xs outline-none!" : "select-trigger h-8 pr-8! truncate"} aria-label={label} {placeholder} onclick={clickInput} oninput={search}/>
+            <Combobox.Input {id} class={tags ? "min-w-16 flex-1 border-0! bg-transparent! p-1! text-xs outline-none!" : "select-trigger h-8 pr-8! truncate disabled:cursor-not-allowed"} aria-label={label} {placeholder} onclick={clickInput} oninput={search}/>
         </div>
         <Combobox.Trigger class="absolute right-0 top-0 flex h-8 w-8 items-center justify-center text-muted" aria-label={"Open " + label}>
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>

@@ -18,8 +18,8 @@
 </script>
 <div class="min-w-0 grid gap-1"><label for={inputId}>{label}</label>
     <div class="flex min-w-0 gap-1">
-        <input id={inputId} placeholder="YYYY-MM-DDTHH:mm" bind:value/>
-        <button type="button" class="secondary shrink-0" aria-label={"Calendar for "+label} aria-expanded={open} aria-controls={calendarId} onclick={() => open = !open}>▦</button>
+        <input class="h-8" id={inputId} placeholder="YYYY-MM-DDTHH:mm" bind:value/>
+        <button type="button" class="secondary inline-flex size-8 shrink-0 items-center justify-center p-0" aria-label={"Calendar for "+label} aria-expanded={open} aria-controls={calendarId} onclick={() => open = !open}>▦</button>
     </div>
     {#if open}
         <div id={calendarId} role="region" aria-label={"Choose date for "+label} class="relative z-10 max-w-full rounded border border-line bg-[var(--surface)] p-3 shadow-lg" onkeydown={event => {if (event.key === "Escape") open = false;}}>
