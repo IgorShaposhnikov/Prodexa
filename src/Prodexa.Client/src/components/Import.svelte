@@ -43,6 +43,7 @@
     let fileInfo = $state("UTF-8, comma separated · up to 75 MB");
     let datasetId = $state("");
     let busy = $state(false);
+    let importing = $state(false);
     let status = $state("Connecting…");
     let message = $state("");
     let failed = $state(false);
@@ -413,26 +414,32 @@
     }
 
     async function importAll() {
-        await action(async () => {
-            const plan = importPlan();
-            results = [];
-            await validatePlan(plan);
-            // Save and validate every profile before beginning the first upload.
-            for (const item of plan.items) await save(item);
-            for (const item of plan.items) {
-                notify("Importing " + item.name + "…");
-                const body = new FormData();
-                body.append("file",file);
-                try {
-                    const result = await request("/mappings/" + encodeURIComponent(item.id) + "/import?datasetId=" + encodeURIComponent(plan.dataset),{method:"POST",body});
-                    results = [...results,{id:item.id,name:item.name,result}];
-                } catch (error) {
-                    results = [...results,{id:item.id,name:item.name,error:error.message}];
-                    throw new Error(item.name + ": " + error.message + " Earlier batches may have committed. Later mappings were not started; replay with the same dataset ID.");
+        if (busy) return;
+        importing = true;
+        try {
+            await action(async () => {
+                const plan = importPlan();
+                results = [];
+                await validatePlan(plan);
+                // Save and validate every profile before beginning the first upload.
+                for (const item of plan.items) await save(item);
+                for (const item of plan.items) {
+                    notify("Importing " + item.name + "…");
+                    const body = new FormData();
+                    body.append("file",file);
+                    try {
+                        const result = await request("/mappings/" + encodeURIComponent(item.id) + "/import?datasetId=" + encodeURIComponent(plan.dataset),{method:"POST",body});
+                        results = [...results,{id:item.id,name:item.name,result}];
+                    } catch (error) {
+                        results = [...results,{id:item.id,name:item.name,error:error.message}];
+                        throw new Error(item.name + ": " + error.message + " Earlier batches may have committed. Later mappings were not started; replay with the same dataset ID.");
+                    }
                 }
-            }
-            notify("Import completed for all selected mappings.");
-        });
+                notify("Import completed for all selected mappings.");
+            });
+        } finally {
+            importing = false;
+        }
     }
 
     async function loadHistory(offset = 0) {
@@ -533,7 +540,7 @@
         {/if}
                 <section id="import-plan" class="panel"><div class="section-heading"><span class="step">04</span><div><h2>Import plan</h2><p>Mappings run in the displayed order. Put referenced objects before dependent records (for example Equipment before Downtime).</p></div></div>
                     {#each chosen as item,index (item.id)}<div class="plan-row"><span class="step">{index+1}</span><span class="min-w-0 flex-1 break-words">{item.name} · {item.target}</span><button class="secondary" aria-label={"Move " + item.name + " up"} disabled={index===0} onclick={() => move(index,-1)}>↑</button><button class="secondary" aria-label={"Move " + item.name + " down"} disabled={index===chosen.length-1} onclick={() => move(index,1)}>↓</button></div>{:else}<p class="muted">Select mapping profiles above.</p>{/each}
-                    <div class="actions"><button id="preview" class="secondary" disabled={!file || !chosen.length || columnDirty} onclick={previewAll}>Validate all</button><button id="import" class="primary" disabled={!file || !chosen.length || columnDirty} onclick={importAll}>Import all</button></div>
+                    <div class="actions"><button id="preview" class="secondary" disabled={!file || !chosen.length || columnDirty} onclick={previewAll}>Validate all</button><button id="import" class="primary inline-flex min-w-[7rem] items-center justify-center gap-2" disabled={busy || !file || !chosen.length || columnDirty} aria-busy={importing} onclick={importAll}>{#if importing}<span aria-hidden="true" class="size-3.5 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"></span>Importing…{:else}Import all{/if}</button></div>
                     <p class="footnote">Import validates the sample, saves draft profiles, then uploads the file once per selected profile. Each server batch commits independently. A failure stops later profiles.</p>
                 </section>
                 {#each validation as item (item.id)}<section class="panel"><h2>Preview · {item.name}</h2><p>{item.result.rowsScanned} sample rows · {item.result.filteredRows} filtered · {item.result.records.length} converted</p>{#if item.result.records.length}<details><summary>Converted records</summary><DataTable columns={[...new Set(item.result.records.flatMap(record => Object.keys(record.data)))]} rows={item.result.records.map(record => record.data)}/></details>{/if}</section>{/each}
