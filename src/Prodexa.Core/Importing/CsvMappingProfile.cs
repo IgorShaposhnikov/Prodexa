@@ -13,7 +13,7 @@ public sealed class CsvMappingProfile
     /// <summary>
     /// Human-readable profile name.
     /// </summary>
-    public required string Name { get; init; }
+    public required string Name { get; set; }
 
     /// <summary>
     /// Name of the upstream system used for idempotency.
@@ -28,7 +28,7 @@ public sealed class CsvMappingProfile
     /// <summary>
     /// Full JSON definition of the mapping and its transformations.
     /// </summary>
-    public required string DefinitionJson { get; init; }
+    public required string DefinitionJson { get; set; }
 
     /// <summary>
     /// Instant at which the mapping profile was saved.

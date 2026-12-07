@@ -19,6 +19,7 @@ public sealed class CsvImportRunConfiguration : IEntityTypeConfiguration<CsvImpo
         builder.Property(item => item.Id).HasMaxLength(100).ValueGeneratedNever();
         builder.Property(item => item.SourceSystem).HasMaxLength(100);
         builder.Property(item => item.MappingId).HasMaxLength(100);
+        builder.Property(item => item.MappingDefinitionJson).HasColumnType("jsonb");
         builder.Property(item => item.DatasetId).HasMaxLength(100);
         builder.Property(item => item.FileName).HasMaxLength(255);
         builder.Property(item => item.Status).HasMaxLength(20);

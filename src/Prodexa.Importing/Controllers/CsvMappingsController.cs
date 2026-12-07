@@ -67,6 +67,25 @@ public sealed class CsvMappingsController(CsvTargetCatalog catalog, CsvMappingSe
     }
 
     /// <summary>
+    /// Updates reusable rules while keeping the stable profile identifier.
+    /// </summary>
+    [HttpPut("mappings/{id}")]
+    [Consumes("application/json")]
+    public async Task<ActionResult<CsvMappingDefinition>> UpdateProfile(string id, [FromBody] CsvMappingDefinition definition, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await mappings.UpdateAsync(id, definition, cancellationToken);
+
+            return updated is null ? NotFound() : Ok(updated);
+        }
+        catch (ImportValidationException exception)
+        {
+            return BadRequest(exception.Message);
+        }
+    }
+
+    /// <summary>
     /// Validates a mapping against up to twenty client-parsed CSV rows, without saving
     /// the mapping or any converted manufacturing records.
     /// </summary>

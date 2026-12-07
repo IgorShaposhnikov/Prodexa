@@ -151,6 +151,6 @@
     {#if error}<p class="error mt-3" role="alert">{error}</p>{/if}
     {#if !sourceId}<p class="notice mt-3">Source required: register or select a data source above before adding mappings to the import plan.</p>{/if}
     <div class="actions"><button class="primary" onclick={accept} disabled={disabled || !sourceId || !activeTargets.length}>{appliedHere.length ? "Update import plan" : "Add to import plan"}</button></div>
-    <p class="footnote">Apply changes before validating. Changed saved rules require a new profile ID to preserve import history.</p>
+    <p class="footnote">Apply changes before validating. Save modified profiles with the same ID, or use a new ID only for a distinct profile.</p>
     </div>
 </section>

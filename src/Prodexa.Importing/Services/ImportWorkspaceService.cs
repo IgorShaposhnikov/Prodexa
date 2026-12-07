@@ -89,6 +89,7 @@ public sealed class ImportWorkspaceService(IServiceScopeFactory scopes)
             Id = Guid.NewGuid().ToString("N"),
             SourceSystem = profile.SourceSystem,
             MappingId = profile.Id,
+            MappingDefinitionJson = System.Text.Json.JsonSerializer.Serialize(profile, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)),
             DatasetId = datasetId,
             FileName = name[..Math.Min(name.Length, 255)],
             StartedAt = DateTimeOffset.UtcNow,

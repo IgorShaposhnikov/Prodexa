@@ -103,6 +103,9 @@ namespace Prodexa.Persistence.Migrations
                     b.Property<int?>("ImportedCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MappingDefinitionJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("MappingId")
                         .IsRequired()
                         .HasMaxLength(100)

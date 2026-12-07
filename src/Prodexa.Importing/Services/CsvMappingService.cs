@@ -51,6 +51,33 @@ public sealed class CsvMappingService(
     }
 
     /// <summary>
+    /// Revises a profile without changing its identity or the namespace of generated records.
+    /// Executions retain their own mapping snapshots.
+    /// </summary>
+    public async Task<CsvMappingDefinition?> UpdateAsync(string id, CsvMappingDefinition definition, CancellationToken cancellationToken)
+    {
+        catalog.Validate(definition);
+
+        var profile = await context.CsvMappingProfiles.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (profile is null)
+        {
+            return null;
+        }
+
+        if (definition.Id != id || definition.SourceSystem != profile.SourceSystem || definition.Target != profile.Target)
+        {
+            throw new ImportValidationException("Profile identity, source and target cannot be changed.");
+        }
+
+        profile.Name = definition.Name;
+        profile.DefinitionJson = JsonSerializer.Serialize(definition, _jsonOptions);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return definition;
+    }
+
+    /// <summary>
     /// Returns the saved JSON definition, or null for an unknown profile.
     /// </summary>
     public async Task<CsvMappingDefinition?> GetAsync(string id, CancellationToken cancellationToken)

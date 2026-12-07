@@ -57,7 +57,7 @@
     let filteredSources = $derived(sources.filter(item => (item.id + " " + item.name).toLowerCase().includes(sourceFilter.toLowerCase())));
     let filteredColumns = $derived(columns.filter(column => column.toLowerCase().includes(columnFilter.toLowerCase())));
     let sourceProfiles = $derived(profiles.filter(item => item.sourceSystem === sourceId));
-    let available = $derived([...sourceProfiles, ...drafts.filter(item => item.sourceSystem === sourceId)]);
+    let available = $derived([...sourceProfiles.filter(item => !drafts.some(draft => draft.id === item.id)), ...drafts.filter(item => item.sourceSystem === sourceId)]);
     let chosen = $derived(queue.map(id => available.find(item => item.id === id)).filter(Boolean));
 
     function notify(text, error = false) {
@@ -131,8 +131,19 @@
         if (!canReplaceColumns()) { restoreColumnEditorCheckbox(id); return; }
         const selected = available.find(item => item.id === id);
         queue = checked ? [...queue.filter(item => item !== id && (!file || available.find(profile => profile.id === item)?.target !== selected?.target)), id] : queue.filter(item => item !== id);
+        orderDependencies();
         if (file) restoreColumnEditor();
         validation = []; results = [];
+    }
+
+    function orderDependencies() {
+        const equipment = queue.findIndex(id => available.find(item => item.id === id)?.target === "Equipment");
+        const downtime = queue.findIndex(id => available.find(item => item.id === id)?.target === "Downtime");
+        if (equipment > downtime && downtime >= 0) {
+            const next = [...queue];
+            next.splice(downtime, 0, next.splice(equipment, 1)[0]);
+            queue = next;
+        }
     }
 
     function move(index, direction) {
@@ -162,20 +173,24 @@
     }
 
     function acceptColumns(items, previousIds = []) {
+        const changed = [];
         for (const item of items) {
             const saved = profiles.find(profile => profile.id === item.id);
-            if (saved && signature(normalizeMapping(saved,targets,sourceId)) !== signature(item)) throw new Error("Profile ID '" + item.id + "' is already saved. Change the Profile ID to save revised rules without overwriting history.");
-            if (saved) continue;
-            if (drafts.some(profile => profile.id === item.id && !previousIds.includes(profile.id))) {
-                throw new Error("Profile ID '" + item.id + "' is already in use. Choose a different ID.");
+            if (saved && (saved.sourceSystem !== item.sourceSystem || saved.target !== item.target)) {
+                throw new Error("Profile ID belongs to another source or entity.");
             }
+            if (drafts.some(profile => profile.id === item.id && !previousIds.includes(profile.id))) {
+                throw new Error("Profile ID is already in use.");
+            }
+            if (!saved || signature(normalizeMapping(saved,targets,sourceId)) !== signature(item)) changed.push(item);
         }
-        const replaced = previousIds.filter(id => drafts.some(profile => profile.id === id && profile.sourceSystem === sourceId));
-        drafts = [...drafts.filter(profile => !replaced.includes(profile.id)), ...items.filter(item => !profiles.some(profile => profile.id === item.id))];
+        const replaced = new Set([...previousIds, ...items.map(item => item.id)]);
+        drafts = [...drafts.filter(profile => !replaced.has(profile.id)), ...changed];
         queue = items.map(item => item.id);
+        orderDependencies();
         columnDirty = false;
-        validation = []; results = [];
-        notify(items.length + " mapping(s) added. Check the execution order and choose Validate all.");
+        validation = []; results = []; toast = null;
+        notify("Mapping changes applied. Validate the import plan before saving or importing.");
         return items;
     }
 
@@ -349,7 +364,7 @@
         if (!sourceId || !chosen.length) throw new Error("Select at least one mapping for this source.");
         const dataset = datasetId.trim();
         if (!dataset || dataset.length > 100) throw new Error("Specify a stable dataset ID (1–100 characters).");
-        return { dataset, items:chosen.map(item => { const normalized = normalizeMapping(item,targets,sourceId,columns,true); return profiles.some(saved => saved.id === item.id) ? $state.snapshot(item) : normalized; }) };
+        return { dataset, items:chosen.map(item => { const normalized = normalizeMapping(item,targets,sourceId,columns,true); return normalized; }) };
     }
 
     async function validatePlan(plan) {
@@ -376,15 +391,23 @@
     }
 
     async function save(item) {
-        if (profiles.some(profile => profile.id === item.id)) return;
-        const stored = await request("/mappings",jsonRequest(item));
-        profiles = [...profiles,stored];
+        const existing = profiles.find(profile => profile.id === item.id);
+        if (existing && signature(normalizeMapping(existing,targets,sourceId)) === signature(item)) {
+            drafts = drafts.filter(profile => profile.id !== item.id);
+            return;
+        }
+        const stored = await request(existing ? "/mappings/" + encodeURIComponent(item.id) : "/mappings", {
+            ...jsonRequest(item), method:existing ? "PUT" : "POST"
+        });
+        profiles = [...profiles.filter(profile => profile.id !== item.id),stored];
         drafts = drafts.filter(profile => profile.id !== item.id);
     }
 
     async function saveDraft(item) {
         await action(async () => {
-            await save(normalizeMapping(item,targets,sourceId,columns,!!file));
+            const normalized = normalizeMapping(item,targets,sourceId,columns,!!file);
+            if (file) await request("/mappings/preview",jsonRequest({mapping:normalized,datasetId:datasetId.trim(),rows:$state.snapshot(rows)}));
+            await save(normalized);
             notify("Mapping saved. No CSV records imported.");
         });
     }
@@ -499,8 +522,8 @@
             <fieldset disabled={busy}>
                 <section class="panel"><div class="section-heading"><span class="step">03</span><div><h2>Mapping profiles</h2><p>Choose what to extract from the CSV. Each mapping links source columns to one destination model (for example Equipment or Downtime).</p></div><button class="secondary ml-auto" onclick={() => { if (file) { if (canReplaceColumns()) { queue = []; restoreColumnEditor(); } } else openEditor(); }}>+ New mapping</button><button class="secondary" onclick={() => packageOpen=true}>Load mapping JSON</button></div>
                     <div class="table-scroll"><table><thead><tr><th>Use</th><th>Profile</th><th>Target</th><th>Status</th><th>Actions</th></tr></thead><tbody>{#each available as item (item.id)}
-                        {@const saved = profiles.some(profile => profile.id === item.id)}
-                        <tr><td><input type="checkbox" data-profile-id={item.id} aria-label={"Use " + item.name} checked={queue.includes(item.id)} disabled={!!file && !compatibleMapping(item,targets,columns)} onchange={event => toggle(item.id,event.currentTarget.checked)}></td><td>{item.name}<small class="block">{item.id}</small></td><td>{item.target}</td><td>{saved?"Saved":"Draft"}{#if file && !compatibleMapping(item,targets,columns)}<small class="block text-muted">Incompatible CSV or rules</small>{/if}</td><td><div class="flex gap-2"><button class="link" onclick={() => { if (file) toggle(item.id,true); else openEditor(item,saved); }}>Edit</button><button class="link" onclick={() => exportMapping(item)}>Export JSON</button>{#if !saved}<button class="link" onclick={() => saveDraft(item)}>Save</button><button class="link" onclick={() => removeDraft(item.id)}>Remove</button>{/if}</div></td></tr>
+                        {@const saved = profiles.some(profile => profile.id === item.id) && !drafts.some(profile => profile.id === item.id)}
+                        <tr><td><input type="checkbox" data-profile-id={item.id} aria-label={"Use " + item.name} checked={queue.includes(item.id)} disabled={!!file && !compatibleMapping(item,targets,columns)} onchange={event => toggle(item.id,event.currentTarget.checked)}></td><td>{item.name}<small class="block">{item.id}</small></td><td>{item.target}</td><td>{saved?"Saved":profiles.some(profile => profile.id === item.id)?"Modified":"Draft"}{#if file && !compatibleMapping(item,targets,columns)}<small class="block text-muted">Incompatible CSV or rules</small>{/if}</td><td><div class="flex gap-2"><button class="link" onclick={() => { if (file) toggle(item.id,true); else openEditor(item,saved); }}>Edit</button><button class="link" onclick={() => exportMapping(item)}>Export JSON</button>{#if !saved}<button class="link" disabled={columnDirty} onclick={() => saveDraft(item)}>Save</button><button class="link" onclick={() => removeDraft(item.id)}>Remove</button>{/if}</div></td></tr>
                     {:else}<tr><td colspan="5" class="muted">No profiles for this source. Create one or load JSON.</td></tr>{/each}</tbody></table></div>
                 </section>
                 {#if file}

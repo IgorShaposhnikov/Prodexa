@@ -80,6 +80,16 @@ for (const method of ["paste", "file"]) {
         await expect(results.getByRole("row",{name:"PIADE machine downtime 3 1 0 2 Completed"})).toBeVisible();
         await page.getByRole("button",{name:"Import history",exact:true}).click();
         await expect(page.getByRole("row").filter({hasText:dataset})).toHaveCount(4);
+        const savedEquipment = pkg.mappings.find(item => item.target === "Equipment");
+        const edited = {...savedEquipment,name:"Updated equipment profile"};
+        const update = await page.request.put("/api/import/mappings/"+edited.id,{data:edited});
+        expect(update.status()).toBe(200);
+        expect(await update.json()).toMatchObject({id:edited.id,name:edited.name});
+        const historyResponse = await page.request.get("/api/import/sources/history?sourceSystem="+source+"&limit=50");
+        expect(historyResponse.ok()).toBeTruthy();
+        const executions = await historyResponse.json();
+        const historical = executions.find(item => item.mappingId === edited.id);
+        expect(JSON.parse(historical.mappingDefinitionJson).name).toBe(savedEquipment.name);
         const datasets = await page.request.get("/api/explorer/datasets?sourceSystem="+source);
         expect(datasets.status()).toBe(200);
         expect(await datasets.json()).toEqual([{sourceSystem:source,datasetId:dataset,recordCount:3}]);

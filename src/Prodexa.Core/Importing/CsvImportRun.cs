@@ -16,9 +16,14 @@ public sealed class CsvImportRun
     public required string SourceSystem { get; init; }
 
     /// <summary>
-    /// Immutable mapping profile used for this execution.
+    /// Stable mapping profile identifier used for this execution.
     /// </summary>
     public required string MappingId { get; init; }
+
+    /// <summary>
+    /// Snapshot of the mapping rules used by this execution, if available.
+    /// </summary>
+    public string? MappingDefinitionJson { get; init; }
 
     /// <summary>
     /// Dataset identifier supplied by the caller.
