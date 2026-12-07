@@ -2,6 +2,7 @@
     import { onMount, onDestroy } from "svelte";
     import { Tabs } from "bits-ui";
     import { catalog, get, objectPath, observationValue } from "../lib/api.js";
+    import { catalogOptions } from "../lib/catalog-options.mjs";
     import Graph from "./Graph.svelte";
     import Select from "./Select.svelte";
 
@@ -169,7 +170,7 @@
         <h2 class="font-semibold">Object catalog</h2>
         <form class="mt-4 grid gap-3" onsubmit={event => { event.preventDefault(); list(0); }}>
             <label class="label">Identifier or name<input class="field" type="search" bind:value={search} placeholder="Search objects"></label>
-            <label class="label">Object type<Select label="Object type" bind:value={typeId} options={[{value:"",label:"All types"},...types.map(item=>({value:item.id,label:item.name}))]}/></label>
+            <label class="label">Object type<Select label="Object type" bind:value={typeId} options={[{value:"",label:"All types"},...catalogOptions(types)]}/></label>
             <button class="primary" disabled={catalogBusy}>Search</button>
         </form>
         {#if catalogError}<p class="error mt-3" role="alert">{catalogError}</p>{/if}
@@ -225,7 +226,7 @@
                     {#if contentError}<p class="error mb-3" role="alert">{contentError}</p>{/if}
                     {#if detailBusy}<p class="mb-3 text-sm text-muted" role="status">Loading…</p>{/if}
                     <Tabs.Content value="parameters">
-                        <label class="label mb-4 max-w-xs">Parameter<Select label="Parameter" bind:value={parameterId} onchange={() => loadContent(0)} options={[{value:"",label:"All parameters"},...Object.values(definitions).map(item=>({value:item.id,label:item.name}))]}/></label>
+                        <label class="label mb-4 max-w-xs">Parameter<Select label="Parameter" bind:value={parameterId} onchange={() => loadContent(0)} options={[{value:"",label:"All parameters"},...catalogOptions(Object.values(definitions))]}/></label>
                         <div class="overflow-auto"><table class="w-full text-sm"><thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Observed at (UTC)</th><th>Relationship</th></tr></thead><tbody>
                             {#each detailRows as item (item.id)}<tr><td>{definitions[item.parameterId]?.name || item.parameterId}</td><td>{String(observationValue(item))}</td><td>{definitions[item.parameterId]?.unitId || "—"}</td><td>{item.observedAt}</td><td>{item.relationId || "—"}</td></tr>
                             {:else}{#if !detailBusy}<tr><td colspan="5" class="text-muted">No observations.</td></tr>{/if}{/each}
