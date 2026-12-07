@@ -50,7 +50,7 @@ export function compileColumns(assignments, groups, targets, columns, sourceId) 
 /** Restore saved rules into the source-first editor without changing profile identity. */
 export function restoreColumns(profiles, targets, columns, sourceId) {
     const assignments = [];
-    const groups = Object.create(null);
+    const groups = {};
     let key = 0;
     for (const item of profiles) {
         if (groups[item.target]) throw new Error("Select one profile per entity for column editing.");
