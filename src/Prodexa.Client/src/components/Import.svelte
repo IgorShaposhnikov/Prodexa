@@ -23,7 +23,8 @@
     let drafts = $state([]);
     let editing = $state(null);
     let editorOpen = $state(false);
-    let columnEditorOpen = $state(false);
+    let columnDirty = $state(false);
+    let columnInitial = $state([]);
     let columnEditorVersion = $state(0);
     let editorIndex = $state(-1);
     let packageText = $state("");
@@ -86,16 +87,26 @@
     function restoreProfiles() {
         if (!file || !sourceId) return;
         queue = suggestedProfiles(profiles.filter(item => item.sourceSystem === sourceId), targets, columns);
-        columnEditorOpen = !profiles.some(item => item.sourceSystem === sourceId && compatibleMapping(item, targets, columns));
+        restoreColumnEditor();
+    }
+
+    function restoreColumnEditor() {
+        columnInitial = $state.snapshot(chosen);
+        columnEditorVersion++;
+        columnDirty = false;
+    }
+
+    function canReplaceColumns() {
+        return !columnDirty || window.confirm("Discard unapplied column mapping changes?");
     }
 
     function selectSource(id) {
         if (id === sourceId) return;
+        if (!canReplaceColumns()) return;
         sourceId = id;
         queue = [];
-        columnEditorVersion++;
-        columnEditorOpen = false;
         restoreProfiles();
+        restoreColumnEditor();
         validation = []; results = []; history = []; historyOffset = 0; historyMore = false;
         editorOpen = false; view = "import"; addingSource = false; packageOpen = false;
         notify("Selected source: " + id);
@@ -111,9 +122,16 @@
         });
     }
 
+    function restoreColumnEditorCheckbox(id) {
+        const input = [...document.querySelectorAll("input[data-profile-id]")].find(item => item.dataset.profileId === id);
+        if (input) input.checked = queue.includes(id);
+    }
+
     function toggle(id, checked) {
-        queue = checked ? [...queue.filter(item => item !== id), id] : queue.filter(item => item !== id);
-        if (checked) columnEditorOpen = false;
+        if (!canReplaceColumns()) { restoreColumnEditorCheckbox(id); return; }
+        const selected = available.find(item => item.id === id);
+        queue = checked ? [...queue.filter(item => item !== id && (!file || available.find(profile => profile.id === item)?.target !== selected?.target)), id] : queue.filter(item => item !== id);
+        if (file) restoreColumnEditor();
         validation = []; results = [];
     }
 
@@ -146,22 +164,26 @@
     function acceptColumns(items, previousIds = []) {
         for (const item of items) {
             const saved = profiles.find(profile => profile.id === item.id);
-            if (saved) throw new Error("Profile ID '" + item.id + "' is already saved. Choose a different ID to change its rules.");
+            if (saved && signature(normalizeMapping(saved,targets,sourceId)) !== signature(item)) throw new Error("Profile ID '" + item.id + "' is already saved. Change the Profile ID to save revised rules without overwriting history.");
+            if (saved) continue;
             if (drafts.some(profile => profile.id === item.id && !previousIds.includes(profile.id))) {
                 throw new Error("Profile ID '" + item.id + "' is already in use. Choose a different ID.");
             }
         }
         const replaced = previousIds.filter(id => drafts.some(profile => profile.id === id && profile.sourceSystem === sourceId));
-        drafts = [...drafts.filter(profile => !replaced.includes(profile.id)), ...items];
-        queue = [...queue.filter(id => !replaced.includes(id)), ...items.map(item => item.id)];
+        drafts = [...drafts.filter(profile => !replaced.includes(profile.id)), ...items.filter(item => !profiles.some(profile => profile.id === item.id))];
+        queue = items.map(item => item.id);
+        columnDirty = false;
         validation = []; results = [];
         notify(items.length + " mapping(s) added. Check the execution order and choose Validate all.");
-        tick().then(() => document.getElementById("import-plan")?.scrollIntoView({block:"start"}));
+        return items;
     }
 
     function removeDraft(id) {
+        if (!canReplaceColumns()) return;
         drafts = drafts.filter(item => item.id !== id);
-        toggle(id,false);
+        queue = queue.filter(item => item !== id);
+        restoreColumnEditor();
     }
 
     function exportMapping(item) {
@@ -173,6 +195,8 @@
 
     async function loadPackage() {
         await action(async () => {
+            if (!canReplaceColumns()) return;
+            columnDirty = false;
             const data = readSourcePackage(packageText);
             const id = data.source?.id || sourceId || data.mappings[0]?.sourceSystem;
             if (!id || typeof id !== "string") throw new Error("Choose a source or include a source namespace in JSON.");
@@ -194,7 +218,7 @@
             }
             // Loading a package selects precisely its profiles, in the declared order.
             queue = items.map(item => item.id);
-            columnEditorOpen = false;
+            restoreColumnEditor();
             packageOpen = false; packageText = ""; validation = []; results = []; editorOpen = false; view = "import";
             notify(items.length + " mapping(s) loaded. " + (file ? "Validate the import plan." : "Choose the CSV file and validate the import plan."));
             await tick();
@@ -266,7 +290,7 @@
     }
 
     async function loadFile(selected) {
-        if (!selected || busy) return;
+        if (!selected || busy || !canReplaceColumns()) return;
         if (!/\.csv$/i.test(selected.name)) {
             notify("Choose a CSV file (.csv).", true);
             return;
@@ -296,6 +320,7 @@
             if (!sourceId && !sources.length && !packageOpen) addingSource = true;
             if (!queue.length) restoreProfiles();
             else queue = queue.filter(id => available.some(item => item.id === id && compatibleMapping(item,targets,columns)));
+            restoreColumnEditor();
             datasetId = selected.name.replace(/\.csv$/i, "").slice(0, 100);
             notify("CSV header and sample read locally. " + (sourceId ? "Select the profiles that should process this file." : "Choose its data source."));
         });
@@ -319,6 +344,7 @@
     }
 
     function importPlan() {
+        if (columnDirty) throw new Error("Apply column mapping changes before importing.");
         if (!file || !rows.length) throw new Error("Choose a CSV file with data rows.");
         if (!sourceId || !chosen.length) throw new Error("Select at least one mapping for this source.");
         const dataset = datasetId.trim();
@@ -458,14 +484,10 @@
         {#if packageOpen}
             <section class="panel"><h2>Load mapping JSON</h2><p>Paste a mapping, an array of mappings, or a source package. The source namespace in JSON is used explicitly; no origin is inferred from CSV.</p><div class="actions"><button class="secondary" disabled={busy} onclick={() => jsonFile.click()}>Choose JSON file</button><a class="link self-center" href="/examples/piade-source.json" download>Download example package</a><input class="sr-only" type="file" accept=".json,application/json" aria-label="Choose mapping JSON file" bind:this={jsonFile} onchange={chooseJson}></div><label class="mt-3">Mapping or package JSON<textarea id="package-json" class="json-editor" rows="12" spellcheck="false" bind:value={packageText} disabled={busy}></textarea></label><div class="actions"><button class="primary" disabled={busy || !packageText.trim()} onclick={loadPackage}>Load profiles</button><button class="secondary" disabled={busy} onclick={() => packageOpen=false}>Cancel</button></div></section>
         {/if}
-        {#if file && (!sourceId || columnEditorOpen)}
-            <div hidden={view !== "import" || editorOpen}>
+        {#if !selectedSource && file}
             {#key columnEditorVersion}
-            {#key file}
-                <ColumnMapping {columns} {rows} {catalog} {targets} {sourceId} profiles={[...profiles,...drafts]} onaccept={acceptColumns} disabled={busy}/>
+                <ColumnMapping {columns} {rows} {catalog} {targets} {sourceId} profiles={[...profiles,...drafts]} initial={columnInitial.filter((item,index,all) => all.findIndex(other => other.target === item.target) === index)} onaccept={acceptColumns} ondirty={value => columnDirty = value} disabled={busy}/>
             {/key}
-            {/key}
-            </div>
         {/if}
         {#if !selectedSource}
             <p class="muted px-2">Select or register a source to add the mappings to the import plan.</p>
@@ -475,23 +497,20 @@
             <MappingEditor initial={editing} {sourceId} {targets} {columns} {rows} {catalog} hasFile={!!file} onaccept={acceptMapping} oncancel={() => editorOpen=false}/>
         {:else}
             <fieldset disabled={busy}>
-                <section class="panel"><div class="section-heading"><span class="step">03</span><div><h2>Mapping profiles</h2><p>Choose what to extract from the CSV. Each mapping links source columns to one destination model (for example Equipment or Downtime).</p></div><button class="secondary ml-auto" onclick={() => { if (file) columnEditorOpen = !columnEditorOpen; else openEditor(); }}>{columnEditorOpen ? "Hide column editor" : "+ New mapping"}</button><button class="secondary" onclick={() => packageOpen=true}>Load mapping JSON</button></div>
+                <section class="panel"><div class="section-heading"><span class="step">03</span><div><h2>Mapping profiles</h2><p>Choose what to extract from the CSV. Each mapping links source columns to one destination model (for example Equipment or Downtime).</p></div><button class="secondary ml-auto" onclick={() => { if (file) { if (canReplaceColumns()) { queue = []; restoreColumnEditor(); } } else openEditor(); }}>+ New mapping</button><button class="secondary" onclick={() => packageOpen=true}>Load mapping JSON</button></div>
                     <div class="table-scroll"><table><thead><tr><th>Use</th><th>Profile</th><th>Target</th><th>Status</th><th>Actions</th></tr></thead><tbody>{#each available as item (item.id)}
                         {@const saved = profiles.some(profile => profile.id === item.id)}
-                        <tr><td><input type="checkbox" aria-label={"Use " + item.name} checked={queue.includes(item.id)} disabled={!!file && !compatibleMapping(item,targets,columns)} onchange={event => toggle(item.id,event.currentTarget.checked)}></td><td>{item.name}<small class="block">{item.id}</small></td><td>{item.target}</td><td>{saved?"Saved":"Draft"}{#if file && !compatibleMapping(item,targets,columns)}<small class="block text-muted">Incompatible CSV or rules</small>{/if}</td><td><div class="flex gap-2"><button class="link" onclick={() => openEditor(item,saved)}>{saved?"Copy / edit":"Edit"}</button><button class="link" onclick={() => exportMapping(item)}>Export JSON</button>{#if !saved}<button class="link" onclick={() => saveDraft(item)}>Save</button><button class="link" onclick={() => removeDraft(item.id)}>Remove</button>{/if}</div></td></tr>
+                        <tr><td><input type="checkbox" data-profile-id={item.id} aria-label={"Use " + item.name} checked={queue.includes(item.id)} disabled={!!file && !compatibleMapping(item,targets,columns)} onchange={event => toggle(item.id,event.currentTarget.checked)}></td><td>{item.name}<small class="block">{item.id}</small></td><td>{item.target}</td><td>{saved?"Saved":"Draft"}{#if file && !compatibleMapping(item,targets,columns)}<small class="block text-muted">Incompatible CSV or rules</small>{/if}</td><td><div class="flex gap-2"><button class="link" onclick={() => { if (file) toggle(item.id,true); else openEditor(item,saved); }}>Edit</button><button class="link" onclick={() => exportMapping(item)}>Export JSON</button>{#if !saved}<button class="link" onclick={() => saveDraft(item)}>Save</button><button class="link" onclick={() => removeDraft(item.id)}>Remove</button>{/if}</div></td></tr>
                     {:else}<tr><td colspan="5" class="muted">No profiles for this source. Create one or load JSON.</td></tr>{/each}</tbody></table></div>
                 </section>
-                {#if chosen.length && !columnEditorOpen}
-                    <section class="panel" aria-label="Selected column mapping"><h2>Column mapping</h2><p>Saved rules used by the selected profiles. Use Copy / edit to change rules without altering a saved profile.</p>
-                        <div class="table-scroll"><table><thead><tr><th>CSV column / value</th><th>Entity</th><th>Field</th><th>Conversion / format</th><th>Profile</th></tr></thead><tbody>
-                        {#each chosen as item (item.id)}{#each Object.entries(item.fields) as [field,rule]}<tr><td>{rule.column ?? (rule.generate ? "Generated ID" : String(rule.constant ?? ""))}</td><td>{item.target}</td><td>{field}</td><td>{[rule.convertTo,rule.sourceFormat,rule.equals != null ? "Equals "+rule.equals : "",rule.referenceSourceSystem].filter(Boolean).join(" · ") || "—"}</td><td>{item.id}</td></tr>{/each}{/each}
-                        </tbody></table></div>
-                        {#each chosen as item (item.id)}<details class="mt-2"><summary>{item.name} · {item.id}</summary><p>Source revision: {item.sourceRevision ?? "1"} · Source record ID: {item.sourceRecordIdColumn || "Generated from dataset and row"}</p><p>Row filters: {Object.entries(item.filters ?? {}).map(([column,values]) => column+": "+values.join(", ")).join("; ") || "None"}</p></details>{/each}
-                    </section>
-                {/if}
+                {#if file}
+            {#key columnEditorVersion}
+                <ColumnMapping {columns} {rows} {catalog} {targets} {sourceId} profiles={[...profiles,...drafts]} initial={columnInitial.filter((item,index,all) => all.findIndex(other => other.target === item.target) === index)} onaccept={acceptColumns} ondirty={value => columnDirty = value} disabled={busy}/>
+            {/key}
+        {/if}
                 <section id="import-plan" class="panel"><div class="section-heading"><span class="step">04</span><div><h2>Import plan</h2><p>Mappings run in the displayed order. Put referenced objects before dependent records (for example Equipment before Downtime).</p></div></div>
                     {#each chosen as item,index (item.id)}<div class="plan-row"><span class="step">{index+1}</span><span class="min-w-0 flex-1 break-words">{item.name} · {item.target}</span><button class="secondary" aria-label={"Move " + item.name + " up"} disabled={index===0} onclick={() => move(index,-1)}>↑</button><button class="secondary" aria-label={"Move " + item.name + " down"} disabled={index===chosen.length-1} onclick={() => move(index,1)}>↓</button></div>{:else}<p class="muted">Select mapping profiles above.</p>{/each}
-                    <div class="actions"><button id="preview" class="secondary" disabled={!file || !chosen.length} onclick={previewAll}>Validate all</button><button id="import" class="primary" disabled={!file || !chosen.length} onclick={importAll}>Import all</button></div>
+                    <div class="actions"><button id="preview" class="secondary" disabled={!file || !chosen.length || columnDirty} onclick={previewAll}>Validate all</button><button id="import" class="primary" disabled={!file || !chosen.length || columnDirty} onclick={importAll}>Import all</button></div>
                     <p class="footnote">Import validates the sample, saves draft profiles, then uploads the file once per selected profile. Each server batch commits independently. A failure stops later profiles.</p>
                 </section>
                 {#each validation as item (item.id)}<section class="panel"><h2>Preview · {item.name}</h2><p>{item.result.rowsScanned} sample rows · {item.result.filteredRows} filtered · {item.result.records.length} converted</p>{#if item.result.records.length}<details><summary>Converted records</summary><DataTable columns={[...new Set(item.result.records.flatMap(record => Object.keys(record.data)))]} rows={item.result.records.map(record => record.data)}/></details>{/if}</section>{/each}

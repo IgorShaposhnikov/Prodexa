@@ -1,4 +1,4 @@
-import { buildMapping, fieldState } from "./mapping.mjs";
+import { buildMapping, fieldState, editorState } from "./mapping.mjs";
 
 // Only an entity's own required string ID can be synthesized implicitly.
 export function automaticId(field) {
@@ -45,4 +45,25 @@ export function compileColumns(assignments, groups, targets, columns, sourceId) 
         }
     }
     return result;
+}
+
+/** Restore saved rules into the source-first editor without changing profile identity. */
+export function restoreColumns(profiles, targets, columns, sourceId) {
+    const assignments = [];
+    const groups = Object.create(null);
+    let key = 0;
+    for (const item of profiles) {
+        if (groups[item.target]) throw new Error("Select one profile per entity for column editing.");
+        const state = editorState(item, targets, sourceId);
+        groups[item.target] = { ...state.profile, filters: state.filters };
+        for (const [field, row] of Object.entries(state.bindings)) {
+            if (row.mode) assignments.push({ ...row, key: key++, target: item.target, field });
+        }
+    }
+    const ordered = columns.flatMap(column => {
+        const mapped = assignments.filter(row => row.mode === "column" && row.column === column);
+        return mapped.length ? mapped : [{ ...fieldState({}), key: key++, mode: "column", column, target: "", field: "" }];
+    });
+    ordered.push(...assignments.filter(row => row.mode !== "column" || !columns.includes(row.column)));
+    return { assignments: ordered, groups, nextId: key };
 }

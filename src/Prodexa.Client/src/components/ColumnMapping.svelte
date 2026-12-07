@@ -1,20 +1,25 @@
 <script>
     import Select from "./Select.svelte";
     import CsvValueSelect from "./CsvValueSelect.svelte";
-    import { compileColumns, automaticId } from "../lib/column-mapping.mjs";
+    import { compileColumns, automaticId, restoreColumns } from "../lib/column-mapping.mjs";
     import { supportsReference } from "../lib/mapping.mjs";
     import { untrack } from "svelte";
 
-    let { columns, rows, catalog, targets, sourceId, profiles, onaccept, disabled = false } = $props();
-    let nextId = 0;
+    let { columns, rows, catalog, targets, sourceId, profiles, initial = [], onaccept, ondirty, disabled = false } = $props();
+    const restored = untrack(() => restoreColumns(initial, targets, columns, sourceId));
+    let nextId = restored.nextId;
     function assignment(column, mode = "column") {
         return { key: nextId++, column, mode, target: "", field: "", constant: "", sourceFormat: "iso8601", equalsEnabled: false, equals: "", referenceSourceSystem: "" };
     }
-    let assignments = $state(untrack(() => columns.map(column => assignment(column))));
-    let groups = $state({});
+    let assignments = $state(restored.assignments);
+    let groups = $state(restored.groups);
+    let baseline = $state(JSON.stringify([restored.assignments,restored.groups]));
+    let dirty = $derived(JSON.stringify([assignments,groups]) !== baseline);
+    $effect(() => { ondirty?.(dirty); });
+    let expanded = $state(true);
     let error = $state("");
-    let applied = $state([]);
-    let appliedSource = $state("");
+    let applied = $state(untrack(() => initial.map(item => item.id)));
+    let appliedSource = $state(untrack(() => sourceId));
     let appliedHere = $derived(appliedSource === sourceId ? applied : []);
     let activeTargets = $derived([...new Set(assignments.filter(item => item.target).map(item => item.target))]);
     let targetOptions = $derived([{ value:"",label:"Not mapped" }, ...targets.map(item => ({value:item.target,label:item.target}))]);
@@ -81,9 +86,11 @@
         try {
             const settings = Object.fromEntries(activeTargets.map(target => [target, { ...groups[target], id:groups[target].id.trim() || suggestedId(target) }]));
             const result = compileColumns(assignments,settings,targets,columns,sourceId);
-            onaccept(result, appliedHere);
-            for (const item of result) groups[item.target].id = item.id;
-            applied = result.map(item => item.id);
+            const accepted = onaccept(result, appliedHere);
+            for (const item of accepted) groups[item.target].id = item.id;
+            applied = accepted.map(item => item.id);
+            baseline = JSON.stringify([assignments,groups]);
+            ondirty?.(false);
             appliedSource = sourceId;
             error = "";
         } catch (reason) { error = reason.message; }
@@ -91,7 +98,8 @@
 </script>
 
 <section class="panel" aria-label="Column mapping">
-    <div class="section-heading"><div><h2>Column mapping</h2><p>CSV column → entity → field. Leave unused columns unmapped. Add another destination when a column is needed by several entities.</p></div></div>
+    <div class="section-heading"><div><h2>Column mapping</h2><p>CSV column → entity → field. Edit selected profiles here. {#if dirty}<strong class="text-brand">Unsaved changes</strong>{/if}</p></div><button class="secondary ml-auto" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? "Collapse" : "Expand"} column mapping</button></div>
+    <div hidden={!expanded}>
     <div class="rounded border border-line">
         <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem] items-start gap-2.5 px-2.5 py-2 max-[820px]:grid-cols-2 bg-[var(--sidebar)] text-xs font-semibold text-muted max-[820px]:hidden"><span>CSV column</span><span>Entity</span><span>Field</span><span></span></div>
         {#each assignments as row (row.key)}
@@ -143,5 +151,6 @@
     {#if error}<p class="error mt-3" role="alert">{error}</p>{/if}
     {#if !sourceId}<p class="notice mt-3">Source required: register or select a data source above before adding mappings to the import plan.</p>{/if}
     <div class="actions"><button class="primary" onclick={accept} disabled={disabled || !sourceId || !activeTargets.length}>{appliedHere.length ? "Update import plan" : "Add to import plan"}</button></div>
-    <p class="footnote">Assignments remain editable after adding them to the plan. Use Validate all to verify conversions against the CSV sample before importing.</p>
+    <p class="footnote">Apply changes before validating. Changed saved rules require a new profile ID to preserve import history.</p>
+    </div>
 </section>

@@ -66,10 +66,14 @@ for (const method of ["paste", "file"]) {
         await page.getByRole("navigation",{name:"Import sources"}).getByRole("button",{name:source,exact:true}).click();
         await expect(page.locator(".plan-row")).toHaveCount(2);
         await expect(page.locator(".plan-row").first()).toContainText("Equipment");
-        const mappingView = page.getByRole("region",{name:"Selected column mapping"});
-        await expect(mappingView.getByRole("row").filter({hasText:"unix_seconds"})).toContainText("endAt");
-        await expect(mappingView.getByRole("row").filter({hasText:"equipment_ID"})).toHaveCount(2);
-        await expect(mappingView.getByRole("row").filter({hasText:"Equals scheduled_downtime"})).toContainText("isPlanned");
+        const mappingView = page.getByRole("region",{name:"Column mapping"});
+        await expect(mappingView.getByRole("combobox",{name:"end field",exact:true})).toHaveValue("endAt");
+        await expect(mappingView.getByRole("combobox",{name:"equipment_ID field",exact:true})).toHaveCount(2);
+        await expect(mappingView.getByText("Unix seconds",{exact:true}).first()).toBeVisible();
+        await expect(mappingView.getByText("Equals scheduled_downtime",{exact:true})).toBeVisible();
+        await mappingView.getByRole("button",{name:"Collapse column mapping"}).click();
+        await mappingView.getByRole("button",{name:"Expand column mapping"}).click();
+        await expect(mappingView.getByRole("combobox",{name:"end field",exact:true})).toHaveValue("endAt");
         await page.getByRole("button",{name:"Import all"}).click();
         await expect(page.locator("#message")).toHaveText("Import completed for all selected mappings.");
         await expect(results.getByRole("row",{name:"PIADE equipment 3 0 0 3 Completed"})).toBeVisible();
