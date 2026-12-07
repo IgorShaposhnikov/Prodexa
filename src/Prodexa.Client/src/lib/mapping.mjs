@@ -172,3 +172,32 @@ export function readSourcePackage(text) {
     }
     return { source: null, mappings: [item] };
 }
+
+// Header compatibility is not semantic validation; the API preview remains mandatory.
+export function compatibleMapping(item, targets, columns) {
+    try {
+        normalizeMapping(item, targets, item.sourceSystem, columns, true);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+// Do not silently choose between different rules for the same destination.
+export function suggestedProfiles(profiles, targets, columns) {
+    const compatible = profiles.filter(item => compatibleMapping(item, targets, columns));
+    const groups = new Map();
+    for (const item of compatible) {
+        const group = groups.get(item.target) || [];
+        group.push(item);
+        groups.set(item.target, group);
+    }
+    const selected = [...groups.values()].filter(group => group.length === 1).map(group => group[0]);
+    // Only auto-order dependencies we know; preserve explicit user/package order otherwise.
+    const equipment = selected.findIndex(item => item.target === "Equipment");
+    const downtime = selected.findIndex(item => item.target === "Downtime");
+    if (equipment > downtime && downtime >= 0) {
+        selected.splice(downtime, 0, selected.splice(equipment, 1)[0]);
+    }
+    return selected.map(item => item.id);
+}
